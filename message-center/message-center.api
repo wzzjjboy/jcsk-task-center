@@ -1,0 +1,267 @@
+syntax = "v1"
+
+info (
+	title:   "消息中心API"
+	desc:    "基于go-zero的通用消息中心系统"
+	author:  "message-center-team"
+	version: "v1.0"
+)
+
+// ========== 通用数据结构 ==========
+type CommonResponse {
+	Code    int    `json:"code"`
+	Message string `json:"message"`
+	Data    string `json:"data,optional"`
+}
+
+type PageRequest {
+	Page     int `json:"page,optional,default=1" validate:"min=1"`
+	PageSize int `json:"page_size,optional,default=10" validate:"min=1,max=100"`
+}
+
+type PageResponse {
+	Total    int64 `json:"total"`
+	Page     int   `json:"page"`
+	PageSize int   `json:"page_size"`
+	Pages    int   `json:"pages"`
+}
+
+// ========== 消息生产相关 ==========
+type PublishMessageRequest {
+	TopicName string            `json:"topic_name" validate:"required"`
+	Content   string            `json:"content" validate:"required"`
+	Headers   map[string]string `json:"headers,optional"`
+	TraceId   string            `json:"trace_id,optional"`
+}
+
+type PublishMessageResponse {
+	MessageId string `json:"message_id"`
+	Status    string `json:"status"`
+	Message   string `json:"message"`
+}
+
+// ========== Topic管理相关 ==========
+type CreateTopicRequest {
+	Name           string `json:"name" validate:"required"`
+	QueueDriver    string `json:"queue_driver" validate:"required,oneof=rabbitmq kafka redis"`
+	MaxRetryCount  int    `json:"max_retry_count" validate:"min=0,max=10"`
+	RetryIntervals []int  `json:"retry_intervals" validate:"required"`
+	Description    string `json:"description,optional"`
+}
+
+type UpdateTopicRequest {
+	MaxRetryCount  int    `json:"max_retry_count" validate:"min=0,max=10"`
+	RetryIntervals []int  `json:"retry_intervals" validate:"required"`
+	Status         string `json:"status" validate:"oneof=active inactive"`
+	Description    string `json:"description,optional"`
+}
+
+type TopicResponse {
+	Id             string `json:"id"`
+	Name           string `json:"name"`
+	QueueDriver    string `json:"queue_driver"`
+	MaxRetryCount  int    `json:"max_retry_count"`
+	RetryIntervals []int  `json:"retry_intervals"`
+	Status         string `json:"status"`
+	Description    string `json:"description"`
+	CreatedAt      string `json:"created_at"`
+	UpdatedAt      string `json:"updated_at"`
+}
+
+type ListTopicsResponse {
+	PageResponse
+	Items []TopicResponse `json:"items"`
+}
+
+// ========== 消费者管理相关 ==========
+type RegisterConsumerRequest {
+	TopicId     string            `json:"topic_id" validate:"required"`
+	Name        string            `json:"name" validate:"required"`
+	CallbackUrl string            `json:"callback_url" validate:"required,url"`
+	Headers     map[string]string `json:"headers,optional"`
+	Timeout     int               `json:"timeout" validate:"min=5,max=300"`
+	Description string            `json:"description,optional"`
+}
+
+type UpdateConsumerRequest {
+	CallbackUrl string            `json:"callback_url" validate:"required,url"`
+	Headers     map[string]string `json:"headers,optional"`
+	Timeout     int               `json:"timeout" validate:"min=5,max=300"`
+	Status      string            `json:"status" validate:"oneof=active inactive"`
+	Description string            `json:"description,optional"`
+}
+
+type ConsumerResponse {
+	Id          string            `json:"id"`
+	TopicId     string            `json:"topic_id"`
+	Name        string            `json:"name"`
+	CallbackUrl string            `json:"callback_url"`
+	Headers     map[string]string `json:"headers"`
+	Timeout     int               `json:"timeout"`
+	Status      string            `json:"status"`
+	Description string            `json:"description"`
+	CreatedAt   string            `json:"created_at"`
+	UpdatedAt   string            `json:"updated_at"`
+}
+
+type ListConsumersResponse {
+	PageResponse
+	Items []ConsumerResponse `json:"items"`
+}
+
+// ========== 监控管理相关 ==========
+type HealthResponse {
+	Status    string            `json:"status"`
+	Timestamp string            `json:"timestamp"`
+	Services  map[string]string `json:"services"`
+}
+
+type RetryCallbackRequest {
+	MessageId  string `json:"message_id" validate:"required"`
+	ConsumerId string `json:"consumer_id" validate:"required"`
+	TaskId     string `json:"task_id" validate:"required"`
+	RetryCount int    `json:"retry_count"`
+}
+
+type CleanupConfigRequest {
+	DataType      string `json:"data_type" validate:"required"`
+	RetentionDays int    `json:"retention_days" validate:"min=1,max=365"`
+	Enabled       bool   `json:"enabled"`
+}
+
+type CleanupConfigResponse {
+	Id            string `json:"id"`
+	DataType      string `json:"data_type"`
+	RetentionDays int    `json:"retention_days"`
+	Enabled       bool   `json:"enabled"`
+	LastCleanupAt string `json:"last_cleanup_at"`
+	CreatedAt     string `json:"created_at"`
+	UpdatedAt     string `json:"updated_at"`
+}
+
+type CleanupStatsResponse {
+	Id           string `json:"id"`
+	DataType     string `json:"data_type"`
+	DeletedCount int    `json:"deleted_count"`
+	Duration     int    `json:"duration_ms"`
+	Success      bool   `json:"success"`
+	ErrorMessage string `json:"error_message"`
+	StartTime    string `json:"start_time"`
+	EndTime      string `json:"end_time"`
+}
+
+type ListCleanupConfigsResponse {
+	Items []CleanupConfigResponse `json:"items"`
+}
+
+type ListCleanupStatsResponse {
+	Items []CleanupStatsResponse `json:"items"`
+}
+
+// ========== API接口定义 ==========
+@server (
+	group:  message
+	prefix: /api/v1
+)
+service MessageCenter {
+	@doc "发布消息"
+	@handler PublishMessage
+	post /messages (PublishMessageRequest) returns (PublishMessageResponse)
+}
+
+@server (
+	group:  topic
+	prefix: /api/v1
+)
+service MessageCenter {
+	@doc "创建Topic"
+	@handler CreateTopic
+	post /topics (CreateTopicRequest) returns (TopicResponse)
+
+	@doc "更新Topic"
+	@handler UpdateTopic
+	put /topics/:id (UpdateTopicRequest) returns (TopicResponse)
+
+	@doc "获取Topic详情"
+	@handler GetTopic
+	get /topics/:id returns (TopicResponse)
+
+	@doc "获取Topic列表"
+	@handler ListTopics
+	get /topics (PageRequest) returns (ListTopicsResponse)
+
+	@doc "删除Topic"
+	@handler DeleteTopic
+	delete /topics/:id returns (CommonResponse)
+}
+
+@server (
+	group:  consumer
+	prefix: /api/v1
+)
+service MessageCenter {
+	@doc "注册消费者"
+	@handler RegisterConsumer
+	post /consumers (RegisterConsumerRequest) returns (ConsumerResponse)
+
+	@doc "更新消费者"
+	@handler UpdateConsumer
+	put /consumers/:id (UpdateConsumerRequest) returns (ConsumerResponse)
+
+	@doc "获取消费者详情"
+	@handler GetConsumer
+	get /consumers/:id returns (ConsumerResponse)
+
+	@doc "获取消费者列表"
+	@handler ListConsumers
+	get /consumers (PageRequest) returns (ListConsumersResponse)
+
+	@doc "注销消费者"
+	@handler UnregisterConsumer
+	delete /consumers/:id returns (CommonResponse)
+
+	@doc "获取Topic的消费者列表"
+	@handler GetTopicConsumers
+	get /topics/:topic_id/consumers (PageRequest) returns (ListConsumersResponse)
+}
+
+@server (
+	group:  monitor
+	prefix: /api/v1
+)
+service MessageCenter {
+	@doc "健康检查"
+	@handler HealthCheck
+	get /health returns (HealthResponse)
+
+	@doc "获取监控指标"
+	@handler GetMetrics
+	get /metrics returns (string)
+
+	@doc "重试回调接口"
+	@handler RetryCallback
+	post /retry/callback (RetryCallbackRequest) returns (CommonResponse)
+}
+
+@server (
+	group:  admin
+	prefix: /api/v1
+)
+service MessageCenter {
+	@doc "获取清理配置"
+	@handler GetCleanupConfigs
+	get /cleanup/configs returns (ListCleanupConfigsResponse)
+
+	@doc "更新清理配置"
+	@handler UpdateCleanupConfig
+	put /cleanup/configs (CleanupConfigRequest) returns (CommonResponse)
+
+	@doc "手动触发清理"
+	@handler TriggerCleanup
+	post /cleanup/trigger returns (CommonResponse)
+
+	@doc "获取清理统计"
+	@handler GetCleanupStats
+	get /cleanup/stats returns (ListCleanupStatsResponse)
+}
+
