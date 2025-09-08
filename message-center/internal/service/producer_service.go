@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"message-center/driver"
+	"message-center/internal/logger"
 	"message-center/internal/model"
 	"message-center/internal/monitor"
 	"message-center/internal/types"
@@ -24,6 +25,7 @@ type DefaultProducerService struct {
 	driverFactory    driver.QueueDriverFactory
 	metricsCollector monitor.MetricsCollector
 	alertManager     monitor.AlertManager
+	enhancedLogger   *logger.EnhancedLogger
 }
 
 // NewProducerService 创建生产者服务
@@ -34,6 +36,7 @@ func NewProducerService(topicsModel model.TopicsModel, messagesModel model.Messa
 		driverFactory:    driverFactory,
 		metricsCollector: monitor.NewMetricsCollector(),
 		alertManager:     monitor.NewAlertManager(),
+		enhancedLogger:   logger.ProducerEnhancedLogger,
 	}
 }
 
@@ -51,6 +54,7 @@ func NewProducerServiceWithMonitoring(
 		driverFactory:    driverFactory,
 		metricsCollector: metricsCollector,
 		alertManager:     alertManager,
+		enhancedLogger:   logger.ProducerEnhancedLogger,
 	}
 }
 
@@ -63,11 +67,30 @@ func (s *DefaultProducerService) PublishMessage(ctx context.Context, req *types.
 		if s.metricsCollector != nil {
 			s.metricsCollector.RecordMessageProduced(req.TopicName, success, duration)
 		}
+
+		// 记录性能日志
+		perfLog := &logger.PerformanceLog{
+			Operation: "publish_message",
+			Duration:  duration,
+			Status:    "success",
+			Metadata: map[string]interface{}{
+				"topic_name": req.TopicName,
+				"success":    success,
+			},
+			Threshold: logger.GetPerformanceThreshold("message"),
+		}
+		if !success {
+			perfLog.Status = "failed"
+		}
+		s.enhancedLogger.LogPerformance(ctx, perfLog)
 	}()
+
+	s.enhancedLogger.Info(ctx, "PublishMessage started", "topic_name", req.TopicName, "trace_id", req.TraceId)
 
 	// 验证请求参数
 	if err := s.validatePublishRequest(req); err != nil {
 		s.recordError("validation_error", req.TopicName, err.Error())
+		s.enhancedLogger.Error(ctx, "Validation failed", err, "topic_name", req.TopicName)
 		return nil, fmt.Errorf("invalid request: %w", err)
 	}
 
@@ -76,16 +99,19 @@ func (s *DefaultProducerService) PublishMessage(ctx context.Context, req *types.
 	if err != nil {
 		if err == model.ErrNotFound {
 			s.recordError("topic_not_found", req.TopicName, err.Error())
+			s.enhancedLogger.Error(ctx, "Topic not found", err, "topic_name", req.TopicName)
 			return nil, fmt.Errorf("topic not found: %s", req.TopicName)
 		}
 		logx.Errorf("find topic failed: %v", err)
 		s.recordError("database_error", req.TopicName, err.Error())
+		s.enhancedLogger.Error(ctx, "Database error", err, "topic_name", req.TopicName, "operation", "find_topic")
 		return nil, fmt.Errorf("find topic failed: %w", err)
 	}
 
 	// 检查Topic状态
 	if topic.Status != "active" {
 		s.recordError("topic_inactive", req.TopicName, fmt.Sprintf("status: %s", topic.Status))
+		s.enhancedLogger.Warn(ctx, "Topic is not active", "topic_name", req.TopicName, "status", topic.Status)
 		return nil, fmt.Errorf("topic is not active: %s", topic.Status)
 	}
 
@@ -116,11 +142,33 @@ func (s *DefaultProducerService) PublishMessage(ctx context.Context, req *types.
 	message.Headers["topic_name"] = req.TopicName
 	message.Headers["timestamp"] = message.Timestamp.Format(time.RFC3339)
 
+	// 记录消息流转日志
+	flowLog := &logger.MessageFlowLog{
+		MessageID: messageID,
+		TopicName: req.TopicName,
+		Stage:     "produce",
+		Status:    "pending",
+		Duration:  0,
+		Metadata: map[string]interface{}{
+			"content_size":  len(req.Content),
+			"headers_count": len(req.Headers),
+		},
+	}
+	s.enhancedLogger.LogMessageFlow(ctx, flowLog)
+
 	// 使用重试机制发布消息
 	err = s.publishWithRetry(ctx, topic, message, 3)
 	if err != nil {
 		s.recordError("publish_failed", req.TopicName, err.Error())
 		s.triggerAlert("publish_failure", req.TopicName, err.Error())
+
+		// 更新消息流转日志
+		flowLog.Status = "failed"
+		flowLog.Duration = time.Since(startTime)
+		flowLog.ErrorMsg = err.Error()
+		s.enhancedLogger.LogMessageFlow(ctx, flowLog)
+
+		s.enhancedLogger.Error(ctx, "Publish message failed", err, "message_id", messageID, "topic_name", req.TopicName)
 		return nil, fmt.Errorf("publish message failed: %w", err)
 	}
 
@@ -129,12 +177,19 @@ func (s *DefaultProducerService) PublishMessage(ctx context.Context, req *types.
 	if err != nil {
 		logx.Errorf("record message to database failed: %v", err)
 		s.recordError("database_record_failed", req.TopicName, err.Error())
+		s.enhancedLogger.Error(ctx, "Record message to database failed", err, "message_id", messageID, "topic_name", req.TopicName)
 		// 这里不返回错误，因为消息已经发送到队列
 		// 只记录日志，后续可以通过监控发现问题
 	}
 
 	success = true
-	logx.Infof("message published successfully: %s to topic %s", messageID, req.TopicName)
+
+	// 更新消息流转日志
+	flowLog.Status = "success"
+	flowLog.Duration = time.Since(startTime)
+	s.enhancedLogger.LogMessageFlow(ctx, flowLog)
+
+	s.enhancedLogger.Info(ctx, "Message published successfully", "message_id", messageID, "topic_name", req.TopicName, "trace_id", traceID)
 
 	return &types.PublishMessageResponse{
 		MessageId: messageID,

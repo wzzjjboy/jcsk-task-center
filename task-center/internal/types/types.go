@@ -23,12 +23,12 @@ type CleanupStatsResponse struct {
 }
 
 type CreateTaskRequest struct {
-	CallbackUrl    string   `json:"callback_url"`                 // 回调URL
-	Payload        string   `json:"payload"`                      // 任务载荷数据(JSON字符串)
-	RetryIntervals []string `json:"retry_intervals,optional"`     // 重试间隔配置，如["1m", "5m", "30m", "2h"]
-	Timeout        string   `json:"timeout,optional,default=30s"` // 回调超时时间
-	ExecuteAt      string   `json:"execute_at,optional"`          // 计划执行时间(RFC3339格式)
-	Description    string   `json:"description,optional"`         // 任务描述
+	CallbackUrl    string   `json:"callback_url" validate:"required,url"` // 回调URL
+	Payload        string   `json:"payload"`                              // 任务载荷数据(JSON字符串)
+	RetryIntervals []string `json:"retry_intervals,optional"`             // 重试间隔配置，如["1m", "5m", "30m", "2h"]
+	Timeout        string   `json:"timeout,optional,default=30s"`         // 回调超时时间
+	ExecuteAt      string   `json:"execute_at,optional"`                  // 计划执行时间(RFC3339格式)
+	Description    string   `json:"description,optional"`                 // 任务描述
 }
 
 type ErrorResponse struct {
@@ -122,8 +122,8 @@ type TaskResponse struct {
 }
 
 type TriggerCleanupRequest struct {
-	CleanupType   string `json:"cleanup_type"`   // 清理类型: execution_logs, completed_tasks, cancelled_tasks, task_metrics, callback_metrics, all
-	RetentionDays int    `json:"retention_days"` // 保留天数
+	CleanupType   string `json:"cleanup_type" validate:"required"`   // 清理类型: execution_logs, completed_tasks, cancelled_tasks, task_metrics, callback_metrics, all
+	RetentionDays int    `json:"retention_days" validate:"required"` // 保留天数
 }
 
 type TriggerCleanupResponse struct {

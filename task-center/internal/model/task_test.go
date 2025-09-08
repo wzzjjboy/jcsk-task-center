@@ -367,7 +367,7 @@ func TestTask_JSONSerialization(t *testing.T) {
 		CallbackURL:    "https://example.com/callback",
 		HTTPMethod:     "POST",
 		RequestHeaders: JSONMap{"Content-Type": "application/json"},
-		Payload:        json.RawMessage(`{"order_id": "12345"}`),
+		Payload:        NullableJSON{RawMessage: json.RawMessage(`{"order_id": "12345"}`), Valid: true},
 		RetryIntervals: DurationSlice{time.Minute, 5 * time.Minute},
 		MaxRetries:     3,
 		Status:         TaskStatusRunning,

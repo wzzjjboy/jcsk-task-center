@@ -17,11 +17,14 @@ type RealTimeMetricsUpdater struct {
 	batchSize     int
 	flushInterval time.Duration
 	running       bool
+	closed        bool
 	mu            sync.RWMutex
 	ctx           context.Context
 	cancel        context.CancelFunc
 	stats         *UpdaterStats
 	errorHandler  ErrorHandler
+	wg            sync.WaitGroup // 添加WaitGroup用于同步goroutine
+	once          sync.Once      // 确保只关闭一次
 }
 
 // UpdaterStats 更新器统计
@@ -127,9 +130,11 @@ func (u *RealTimeMetricsUpdater) Start(ctx context.Context) error {
 	u.eventBus.Subscribe("callback.retry", u.handleCallbackRetry)
 
 	// 启动批量处理协程
+	u.wg.Add(1)
 	go u.processBatch()
 
 	// 启动定时刷新协程
+	u.wg.Add(1)
 	go u.periodicFlush()
 
 	u.running = true
@@ -141,20 +146,25 @@ func (u *RealTimeMetricsUpdater) Start(ctx context.Context) error {
 // Stop 停止实时更新器
 func (u *RealTimeMetricsUpdater) Stop() error {
 	u.mu.Lock()
-	defer u.mu.Unlock()
-
 	if !u.running {
+		u.mu.Unlock()
 		return nil
 	}
 
 	u.running = false
+	u.closed = true
+	u.mu.Unlock()
+
+	// 先取消上下文，停止所有的goroutine
 	u.cancel()
 
-	// 等待goroutine结束后再关闭channel
-	go func() {
-		time.Sleep(100 * time.Millisecond) // 给goroutine时间结束
+	// 等待所有goroutine安全退出
+	u.wg.Wait()
+
+	// 使用sync.Once确保channel只关闭一次
+	u.once.Do(func() {
 		close(u.updateQueue)
-	}()
+	})
 
 	logx.Info("RealTime metrics updater stopped")
 	return nil
@@ -175,6 +185,16 @@ func (u *RealTimeMetricsUpdater) safeEnqueue(event MetricEvent) {
 		}
 	}()
 
+	// 在锁保护下检查状态并尝试发送
+	u.mu.RLock()
+	defer u.mu.RUnlock()
+
+	if !u.running || u.closed {
+		u.stats.incrementFailedEvents()
+		return
+	}
+
+	// 使用非阻塞发送，避免在关闭过程中阻塞
 	select {
 	case u.updateQueue <- event:
 		// 成功入队
@@ -187,6 +207,8 @@ func (u *RealTimeMetricsUpdater) safeEnqueue(event MetricEvent) {
 
 // processBatch 批量处理指标事件
 func (u *RealTimeMetricsUpdater) processBatch() {
+	defer u.wg.Done() // 确保在退出时调用Done
+
 	batch := make([]MetricEvent, 0, u.batchSize)
 	ticker := time.NewTicker(u.flushInterval)
 	defer ticker.Stop()
@@ -286,6 +308,8 @@ func (u *RealTimeMetricsUpdater) processMetricEvent(event MetricEvent) error {
 
 // periodicFlush 定期刷新系统指标
 func (u *RealTimeMetricsUpdater) periodicFlush() {
+	defer u.wg.Done() // 确保在退出时调用Done
+
 	ticker := time.NewTicker(30 * time.Second) // 每30秒更新一次系统指标
 	defer ticker.Stop()
 
@@ -329,7 +353,7 @@ func (u *RealTimeMetricsUpdater) handleTaskCompleted(event interface{}) {
 			"status":        "completed",
 		}
 
-		u.updateQueue <- MetricEvent{
+		u.safeEnqueue(MetricEvent{
 			Type:      MetricEventTaskCompleted,
 			Labels:    labels,
 			Value:     1,
@@ -337,7 +361,7 @@ func (u *RealTimeMetricsUpdater) handleTaskCompleted(event interface{}) {
 			Metadata: map[string]interface{}{
 				"duration": taskEvent.Duration,
 			},
-		}
+		})
 	}
 }
 
@@ -350,7 +374,7 @@ func (u *RealTimeMetricsUpdater) handleTaskFailed(event interface{}) {
 			"callback_host": extractHost(taskEvent.CallbackURL),
 		}
 
-		u.updateQueue <- MetricEvent{
+		u.safeEnqueue(MetricEvent{
 			Type:      MetricEventTaskFailed,
 			Labels:    labels,
 			Value:     1,
@@ -358,7 +382,7 @@ func (u *RealTimeMetricsUpdater) handleTaskFailed(event interface{}) {
 			Metadata: map[string]interface{}{
 				"error_type": taskEvent.ErrorType,
 			},
-		}
+		})
 	}
 }
 
@@ -370,7 +394,7 @@ func (u *RealTimeMetricsUpdater) handleTaskCancelled(event interface{}) {
 // handleCallbackExecuted 处理回调执行事件
 func (u *RealTimeMetricsUpdater) handleCallbackExecuted(event interface{}) {
 	if callbackEvent, ok := event.(*CallbackExecutedEvent); ok {
-		u.updateQueue <- MetricEvent{
+		u.safeEnqueue(MetricEvent{
 			Type:      MetricEventCallbackEnd,
 			Timestamp: callbackEvent.Timestamp,
 			Metadata: map[string]interface{}{
@@ -378,20 +402,20 @@ func (u *RealTimeMetricsUpdater) handleCallbackExecuted(event interface{}) {
 				"status_code": callbackEvent.StatusCode,
 				"duration":    callbackEvent.Duration,
 			},
-		}
+		})
 	}
 }
 
 // handleCallbackTimeout 处理回调超时事件
 func (u *RealTimeMetricsUpdater) handleCallbackTimeout(event interface{}) {
 	if timeoutEvent, ok := event.(*CallbackTimeoutEvent); ok {
-		u.updateQueue <- MetricEvent{
+		u.safeEnqueue(MetricEvent{
 			Type:      MetricEventCallbackTimeout,
 			Timestamp: timeoutEvent.Timestamp,
 			Metadata: map[string]interface{}{
 				"url": timeoutEvent.URL,
 			},
-		}
+		})
 	}
 }
 
@@ -411,11 +435,19 @@ func (bus *EventBus) Subscribe(eventType string, handler EventHandler) {
 // Publish 发布事件
 func (bus *EventBus) Publish(eventType string, event interface{}) {
 	bus.mu.RLock()
-	handlers := bus.subscribers[eventType]
+	handlers := make([]EventHandler, len(bus.subscribers[eventType]))
+	copy(handlers, bus.subscribers[eventType])
 	bus.mu.RUnlock()
 
 	for _, handler := range handlers {
-		go handler(event) // 异步处理
+		go func(h EventHandler) {
+			defer func() {
+				if r := recover(); r != nil {
+					logx.Errorf("Event handler panic: %v", r)
+				}
+			}()
+			h(event)
+		}(handler) // 异步处理，传递handler副本
 	}
 }
 

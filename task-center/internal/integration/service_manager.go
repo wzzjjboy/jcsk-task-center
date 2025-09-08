@@ -167,68 +167,14 @@ func (rsm *RealServiceManager) StopService() error {
 
 // createTestConfigFromBase 从基础配置文件创建测试配置
 func (rsm *RealServiceManager) createTestConfigFromBase(baseConfigFile, testConfigFile string) error {
-	// 直接创建一个完整的测试配置（使用PascalCase字段名）
-	configContent := `Name: CallbackTaskSystemApi
-Host: 0.0.0.0
-Port: 8888
-Mode: test
-
-Database:
-  driver: mysql
-  dsn: root:root123@tcp(localhost:3306)/callback_task_system_test?charset=utf8mb4&parseTime=True&loc=Local
-  max_open_conns: 10
-  max_idle_conns: 5
-  conn_max_lifetime: 3600s
-  conn_max_idle_time: 600s
-
-Redis:
-  addr: localhost:6379
-  password: ""
-  db: 15
-  pool_size: 5
-  min_idle_conns: 2
-  dial_timeout: 5s
-  read_timeout: 3s
-  write_timeout: 3s
-  pool_timeout: 4s
-  idle_timeout: 300s
-
-Asynq:
-  concurrency: 5
-  queues:
-    callback: 3
-    cleanup: 1
-    retry: 2
-  retry_delay_func: exponential
-  health_check_interval: 30s
-
-Scheduler:
-  retry_interval: 1
-  check_interval: 5
-  monitor_interval: 30
-  max_concurrency: 10
-
-Metrics:
-  enabled: true
-  path: /metrics
-  update_interval: 10s
-  retention_period: 1h
-
-Alert:
-  enabled: false
-  rules: []
-
-Cleanup:
-  enabled: false
-  schedule: "0 2 * * *"
-  task_retention_days: 30
-  log_retention_days: 7
-  metric_retention_days: 30
-  batch_size: 1000
-`
+	// 直接复制基础配置文件，它已经是正确的snake_case格式
+	configData, err := os.ReadFile(baseConfigFile)
+	if err != nil {
+		return fmt.Errorf("failed to read base config: %w", err)
+	}
 
 	// 写入测试配置文件
-	return os.WriteFile(testConfigFile, []byte(configContent), 0644)
+	return os.WriteFile(testConfigFile, configData, 0644)
 }
 
 // IsRunning 检查服务是否运行

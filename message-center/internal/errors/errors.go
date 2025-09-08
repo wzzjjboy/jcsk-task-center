@@ -26,19 +26,19 @@ const (
 	ErrCodeTopicNameInvalid   ErrorCode = 1004
 	ErrCodeTopicDriverInvalid ErrorCode = 1005
 
-	ErrCodeConsumerNotFound       ErrorCode = 1101
-	ErrCodeConsumerAlreadyExists  ErrorCode = 1102
-	ErrCodeConsumerInactive       ErrorCode = 1103
-	ErrCodeConsumerAlreadyRunning ErrorCode = 1104
+	ErrCodeConsumerNotFound        ErrorCode = 1101
+	ErrCodeConsumerAlreadyExists   ErrorCode = 1102
+	ErrCodeConsumerInactive        ErrorCode = 1103
+	ErrCodeConsumerAlreadyRunning  ErrorCode = 1104
 	ErrCodeConsumerCallbackInvalid ErrorCode = 1105
-	ErrCodeConsumerTimeoutInvalid ErrorCode = 1106
+	ErrCodeConsumerTimeoutInvalid  ErrorCode = 1106
 
-	ErrCodeMessagePublishFailed ErrorCode = 1201
-	ErrCodeMessageNotFound      ErrorCode = 1202
-	ErrCodeMessageProcessFailed ErrorCode = 1203
-	ErrCodeMessageAckFailed     ErrorCode = 1204
+	ErrCodeMessagePublishFailed  ErrorCode = 1201
+	ErrCodeMessageNotFound       ErrorCode = 1202
+	ErrCodeMessageProcessFailed  ErrorCode = 1203
+	ErrCodeMessageAckFailed      ErrorCode = 1204
 	ErrCodeMessageContentInvalid ErrorCode = 1205
-	ErrCodeMessageSizeExceeded  ErrorCode = 1206
+	ErrCodeMessageSizeExceeded   ErrorCode = 1206
 
 	ErrCodeQueueDriverNotFound ErrorCode = 1301
 	ErrCodeQueueConnectionFail ErrorCode = 1302
@@ -97,20 +97,20 @@ var errorMessages = map[ErrorCode]ErrorMessage{
 	ErrCodeTopicDriverInvalid: {EN: "Topic queue driver invalid", CN: "Topic队列驱动无效"},
 
 	// Consumer相关错误码
-	ErrCodeConsumerNotFound:       {EN: "Consumer not found", CN: "消费者不存在"},
-	ErrCodeConsumerAlreadyExists:  {EN: "Consumer already exists", CN: "消费者已存在"},
-	ErrCodeConsumerInactive:       {EN: "Consumer inactive", CN: "消费者未激活"},
-	ErrCodeConsumerAlreadyRunning: {EN: "Consumer already running", CN: "消费者已在运行"},
+	ErrCodeConsumerNotFound:        {EN: "Consumer not found", CN: "消费者不存在"},
+	ErrCodeConsumerAlreadyExists:   {EN: "Consumer already exists", CN: "消费者已存在"},
+	ErrCodeConsumerInactive:        {EN: "Consumer inactive", CN: "消费者未激活"},
+	ErrCodeConsumerAlreadyRunning:  {EN: "Consumer already running", CN: "消费者已在运行"},
 	ErrCodeConsumerCallbackInvalid: {EN: "Consumer callback URL invalid", CN: "消费者回调URL无效"},
-	ErrCodeConsumerTimeoutInvalid: {EN: "Consumer timeout invalid", CN: "消费者超时设置无效"},
+	ErrCodeConsumerTimeoutInvalid:  {EN: "Consumer timeout invalid", CN: "消费者超时设置无效"},
 
 	// Message相关错误码
-	ErrCodeMessagePublishFailed: {EN: "Message publish failed", CN: "消息发布失败"},
-	ErrCodeMessageNotFound:      {EN: "Message not found", CN: "消息不存在"},
-	ErrCodeMessageProcessFailed: {EN: "Message process failed", CN: "消息处理失败"},
-	ErrCodeMessageAckFailed:     {EN: "Message ACK failed", CN: "消息ACK失败"},
+	ErrCodeMessagePublishFailed:  {EN: "Message publish failed", CN: "消息发布失败"},
+	ErrCodeMessageNotFound:       {EN: "Message not found", CN: "消息不存在"},
+	ErrCodeMessageProcessFailed:  {EN: "Message process failed", CN: "消息处理失败"},
+	ErrCodeMessageAckFailed:      {EN: "Message ACK failed", CN: "消息ACK失败"},
 	ErrCodeMessageContentInvalid: {EN: "Message content invalid", CN: "消息内容无效"},
-	ErrCodeMessageSizeExceeded:  {EN: "Message size exceeded", CN: "消息大小超限"},
+	ErrCodeMessageSizeExceeded:   {EN: "Message size exceeded", CN: "消息大小超限"},
 }
 
 func (e *BusinessError) Error() string {

@@ -10,6 +10,7 @@ import (
 
 	"message-center/driver"
 	"message-center/internal/errors"
+	"message-center/internal/logger"
 	"message-center/internal/model"
 	"message-center/internal/monitor"
 	"message-center/internal/types"
@@ -30,6 +31,7 @@ type DefaultMessageConsumerService struct {
 	alertManager              monitor.AlertManager
 	httpCallbackService       *HTTPCallbackService
 	ackControlService         AckControlService
+	enhancedLogger            *logger.EnhancedLogger
 
 	// 运行中的消费者
 	runningConsumers map[string]context.CancelFunc
@@ -59,6 +61,7 @@ func NewMessageConsumerService(
 		httpCallbackService:       NewHTTPCallbackService(),
 		ackControlService:         ackControlService,
 		runningConsumers:          make(map[string]context.CancelFunc),
+		enhancedLogger:            logger.MessageEnhancedLogger,
 	}
 }
 
@@ -87,6 +90,7 @@ func NewMessageConsumerServiceWithMonitoring(
 		httpCallbackService:       NewHTTPCallbackService(),
 		ackControlService:         ackControlService,
 		runningConsumers:          make(map[string]context.CancelFunc),
+		enhancedLogger:            logger.MessageEnhancedLogger,
 	}
 }
 
@@ -170,15 +174,54 @@ func (s *DefaultMessageConsumerService) HandleTopicMessage(ctx context.Context, 
 		if s.metricsCollector != nil {
 			s.metricsCollector.RecordMessageConsumed(topicName, "system", success, duration)
 		}
+
+		// 记录性能日志
+		perfLog := &logger.PerformanceLog{
+			Operation: "handle_topic_message",
+			Duration:  duration,
+			Status:    "success",
+			Metadata: map[string]interface{}{
+				"topic_name": topicName,
+				"message_id": message.ID,
+				"success":    success,
+			},
+			Threshold: logger.GetPerformanceThreshold("message"),
+		}
+		if !success {
+			perfLog.Status = "failed"
+		}
+		s.enhancedLogger.LogPerformance(ctx, perfLog)
 	}()
 
-	logx.Infof("handling message: %s from topic: %s", message.ID, topicName)
+	// 记录消息流转日志
+	flowLog := &logger.MessageFlowLog{
+		MessageID: message.ID,
+		TopicName: topicName,
+		Stage:     "consume",
+		Status:    "pending",
+		Duration:  0,
+		Metadata: map[string]interface{}{
+			"content_size": len(message.Content),
+			"headers":      message.Headers,
+		},
+	}
+	s.enhancedLogger.LogMessageFlow(ctx, flowLog)
+
+	s.enhancedLogger.Info(ctx, "Handling message started", "message_id", message.ID, "topic_name", topicName)
 
 	// 查找Topic
 	topic, err := s.topicsModel.FindOneByName(ctx, topicName)
 	if err != nil {
 		logx.Errorf("find topic failed: %v", err)
 		s.recordError("topic_not_found", topicName, err.Error())
+		s.enhancedLogger.Error(ctx, "Find topic failed", err, "topic_name", topicName, "message_id", message.ID)
+
+		// 更新流转日志
+		flowLog.Status = "failed"
+		flowLog.Duration = time.Since(startTime)
+		flowLog.ErrorMsg = err.Error()
+		s.enhancedLogger.LogMessageFlow(ctx, flowLog)
+
 		return fmt.Errorf("find topic failed: %w", err)
 	}
 
@@ -187,6 +230,14 @@ func (s *DefaultMessageConsumerService) HandleTopicMessage(ctx context.Context, 
 	if err != nil {
 		logx.Errorf("find consumers failed: %v", err)
 		s.recordError("find_consumers_failed", topicName, err.Error())
+		s.enhancedLogger.Error(ctx, "Find consumers failed", err, "topic_id", topic.Id, "message_id", message.ID)
+
+		// 更新流转日志
+		flowLog.Status = "failed"
+		flowLog.Duration = time.Since(startTime)
+		flowLog.ErrorMsg = err.Error()
+		s.enhancedLogger.LogMessageFlow(ctx, flowLog)
+
 		return fmt.Errorf("find consumers failed: %w", err)
 	}
 
@@ -199,17 +250,34 @@ func (s *DefaultMessageConsumerService) HandleTopicMessage(ctx context.Context, 
 	}
 
 	if len(activeConsumers) == 0 {
-		logx.Infof("no active consumers for topic: %s", topicName)
+		s.enhancedLogger.Info(ctx, "No active consumers for topic", "topic_name", topicName, "message_id", message.ID)
 		// 没有活跃消费者，直接ACK
 		success = true
+
+		// 更新流转日志
+		flowLog.Status = "success"
+		flowLog.Duration = time.Since(startTime)
+		flowLog.Metadata["no_consumers"] = true
+		s.enhancedLogger.LogMessageFlow(ctx, flowLog)
+
 		return nil
 	}
+
+	s.enhancedLogger.Info(ctx, "Found active consumers", "count", len(activeConsumers), "topic_name", topicName, "message_id", message.ID)
 
 	// 创建或更新消息处理状态
 	err = s.createOrUpdateMessageProcessStatus(ctx, message.ID, topic.Id, int64(len(activeConsumers)))
 	if err != nil {
 		logx.Errorf("create message process status failed: %v", err)
 		s.recordError("create_status_failed", topicName, err.Error())
+		s.enhancedLogger.Error(ctx, "Create message process status failed", err, "message_id", message.ID)
+
+		// 更新流转日志
+		flowLog.Status = "failed"
+		flowLog.Duration = time.Since(startTime)
+		flowLog.ErrorMsg = err.Error()
+		s.enhancedLogger.LogMessageFlow(ctx, flowLog)
+
 		return fmt.Errorf("create message process status failed: %w", err)
 	}
 
@@ -218,6 +286,14 @@ func (s *DefaultMessageConsumerService) HandleTopicMessage(ctx context.Context, 
 	if err != nil {
 		logx.Errorf("call consumers failed: %v", err)
 		s.recordError("call_consumers_failed", topicName, err.Error())
+		s.enhancedLogger.Error(ctx, "Call consumers failed", err, "message_id", message.ID, "consumer_count", len(activeConsumers))
+
+		// 更新流转日志
+		flowLog.Status = "failed"
+		flowLog.Duration = time.Since(startTime)
+		flowLog.ErrorMsg = err.Error()
+		s.enhancedLogger.LogMessageFlow(ctx, flowLog)
+
 		return fmt.Errorf("call consumers failed: %w", err)
 	}
 
@@ -226,6 +302,7 @@ func (s *DefaultMessageConsumerService) HandleTopicMessage(ctx context.Context, 
 	if err != nil {
 		logx.Errorf("check message ackable failed: %v", err)
 		s.recordError("check_ack_failed", topicName, err.Error())
+		s.enhancedLogger.Error(ctx, "Check message ackable failed", err, "message_id", message.ID)
 		return fmt.Errorf("check message ackable failed: %w", err)
 	}
 
@@ -234,12 +311,22 @@ func (s *DefaultMessageConsumerService) HandleTopicMessage(ctx context.Context, 
 		if err != nil {
 			logx.Errorf("ack message failed: %v", err)
 			s.recordError("ack_failed", topicName, err.Error())
+			s.enhancedLogger.Error(ctx, "ACK message failed", err, "message_id", message.ID)
 			return fmt.Errorf("ack message failed: %w", err)
 		}
+		s.enhancedLogger.Info(ctx, "Message ACKed successfully", "message_id", message.ID)
 	}
 
 	success = true
-	logx.Infof("message handled successfully: %s", message.ID)
+
+	// 更新流转日志
+	flowLog.Status = "success"
+	flowLog.Duration = time.Since(startTime)
+	flowLog.Metadata["can_ack"] = canAck
+	flowLog.Metadata["consumer_count"] = len(activeConsumers)
+	s.enhancedLogger.LogMessageFlow(ctx, flowLog)
+
+	s.enhancedLogger.Info(ctx, "Message handled successfully", "message_id", message.ID, "topic_name", topicName, "can_ack", canAck)
 	return nil
 }
 

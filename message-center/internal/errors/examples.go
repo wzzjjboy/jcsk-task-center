@@ -2,8 +2,8 @@ package errors
 
 import (
 	"fmt"
-	"testing"
 	"net/http"
+	"testing"
 )
 
 // 错误码使用示例
@@ -109,14 +109,14 @@ func ExampleMiddlewareUsage() {
 		if bizErr, ok := IsBusinessError(err); ok {
 			// 设置语言
 			bizErr.SetLanguage(lang)
-			
+
 			return bizErr.GetHTTPStatus(), map[string]interface{}{
 				"code":    bizErr.Code,
 				"message": bizErr.Message,
 				"details": bizErr.Details,
 			}
 		}
-		
+
 		// 处理非业务错误
 		return http.StatusInternalServerError, map[string]interface{}{
 			"code":    ErrCodeInternalError,
@@ -126,10 +126,10 @@ func ExampleMiddlewareUsage() {
 
 	// 测试不同语言的错误处理
 	err := NewBusinessError(ErrCodeTopicNotFound, "")
-	
+
 	status, resp := handleError(err, "en")
 	fmt.Printf("English response: status=%d, body=%+v\n", status, resp)
-	
+
 	status, resp = handleError(err, "cn")
 	fmt.Printf("中文响应: status=%d, body=%+v\n", status, resp)
 }
@@ -139,11 +139,11 @@ func ExampleMiddlewareUsage() {
 func TestErrorCodeSystem(t *testing.T) {
 	t.Run("BasicErrorCreation", func(t *testing.T) {
 		err := NewBusinessError(ErrCodeTopicNotFound, "Topic不存在")
-		
+
 		if err.Code != ErrCodeTopicNotFound {
 			t.Errorf("Expected code %d, got %d", ErrCodeTopicNotFound, err.Code)
 		}
-		
+
 		if err.Message == "" {
 			t.Error("Expected non-empty message")
 		}
@@ -152,15 +152,15 @@ func TestErrorCodeSystem(t *testing.T) {
 	t.Run("Internationalization", func(t *testing.T) {
 		enErr := NewBusinessErrorWithLang(ErrCodeTopicNotFound, "en")
 		cnErr := NewBusinessErrorWithLang(ErrCodeTopicNotFound, "cn")
-		
+
 		if enErr.Message == cnErr.Message {
 			t.Error("English and Chinese messages should be different")
 		}
-		
+
 		if enErr.Message != "Topic not found" {
 			t.Errorf("Expected 'Topic not found', got '%s'", enErr.Message)
 		}
-		
+
 		if cnErr.Message != "Topic不存在" {
 			t.Errorf("Expected 'Topic不存在', got '%s'", cnErr.Message)
 		}
@@ -174,11 +174,11 @@ func TestErrorCodeSystem(t *testing.T) {
 			ErrCodeRetryLimitExceeded:     http.StatusTooManyRequests,
 			ErrCodeInternalError:          http.StatusInternalServerError,
 		}
-		
+
 		for code, expectedStatus := range testCases {
 			err := NewBusinessError(code, "")
 			actualStatus := err.GetHTTPStatus()
-			
+
 			if actualStatus != expectedStatus {
 				t.Errorf("Code %d: expected status %d, got %d", code, expectedStatus, actualStatus)
 			}
@@ -188,11 +188,11 @@ func TestErrorCodeSystem(t *testing.T) {
 	t.Run("ErrorValidation", func(t *testing.T) {
 		validCode := ErrCodeTopicNotFound
 		invalidCode := ErrorCode(9999)
-		
+
 		if !IsValidErrorCode(validCode) {
 			t.Errorf("Code %d should be valid", validCode)
 		}
-		
+
 		if IsValidErrorCode(invalidCode) {
 			t.Errorf("Code %d should be invalid", invalidCode)
 		}

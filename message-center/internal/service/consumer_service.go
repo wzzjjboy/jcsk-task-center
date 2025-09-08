@@ -9,6 +9,7 @@ import (
 	"strings"
 	"time"
 
+	"message-center/internal/logger"
 	"message-center/internal/model"
 	"message-center/internal/types"
 
@@ -20,6 +21,7 @@ import (
 type DefaultConsumerService struct {
 	topicsModel    model.TopicsModel
 	consumersModel model.ConsumersModel
+	enhancedLogger *logger.EnhancedLogger
 }
 
 // NewConsumerService 创建Consumer服务
@@ -27,13 +29,18 @@ func NewConsumerService(topicsModel model.TopicsModel, consumersModel model.Cons
 	return &DefaultConsumerService{
 		topicsModel:    topicsModel,
 		consumersModel: consumersModel,
+		enhancedLogger: logger.ConsumerEnhancedLogger,
 	}
 }
 
 // RegisterConsumer 注册消费者
 func (s *DefaultConsumerService) RegisterConsumer(ctx context.Context, req *types.RegisterConsumerRequest) (*types.ConsumerResponse, error) {
+	startTime := time.Now()
+	s.enhancedLogger.Info(ctx, "RegisterConsumer started", "topic_id", req.TopicId, "consumer_name", req.Name)
+
 	// 验证请求参数
 	if err := s.validateRegisterRequest(req); err != nil {
+		s.enhancedLogger.Error(ctx, "Validation failed", err, "topic_id", req.TopicId, "consumer_name", req.Name)
 		return nil, fmt.Errorf("invalid request: %w", err)
 	}
 
@@ -41,18 +48,22 @@ func (s *DefaultConsumerService) RegisterConsumer(ctx context.Context, req *type
 	topic, err := s.topicsModel.FindOne(ctx, req.TopicId)
 	if err != nil {
 		if err == model.ErrNotFound {
+			s.enhancedLogger.Error(ctx, "Topic not found", err, "topic_id", req.TopicId)
 			return nil, fmt.Errorf("topic not found: %s", req.TopicId)
 		}
 		logx.Errorf("find topic failed: %v", err)
+		s.enhancedLogger.Error(ctx, "Database error", err, "topic_id", req.TopicId, "operation", "find_topic")
 		return nil, fmt.Errorf("find topic failed: %w", err)
 	}
 
 	if topic.Status != "active" {
+		s.enhancedLogger.Warn(ctx, "Topic is not active", "topic_id", req.TopicId, "status", topic.Status)
 		return nil, fmt.Errorf("topic is not active: %s", topic.Status)
 	}
 
 	// 检查消费者名称在该Topic下是否唯一
 	if err := s.checkConsumerNameUnique(ctx, req.TopicId, req.Name); err != nil {
+		s.enhancedLogger.Error(ctx, "Consumer name not unique", err, "topic_id", req.TopicId, "consumer_name", req.Name)
 		return nil, err
 	}
 
@@ -61,6 +72,7 @@ func (s *DefaultConsumerService) RegisterConsumer(ctx context.Context, req *type
 	if len(req.Headers) > 0 {
 		headersBytes, err := json.Marshal(req.Headers)
 		if err != nil {
+			s.enhancedLogger.Error(ctx, "Marshal headers failed", err, "topic_id", req.TopicId, "consumer_name", req.Name)
 			return nil, fmt.Errorf("marshal headers failed: %w", err)
 		}
 		headersJSON = sql.NullString{String: string(headersBytes), Valid: true}
@@ -84,10 +96,42 @@ func (s *DefaultConsumerService) RegisterConsumer(ctx context.Context, req *type
 	_, err = s.consumersModel.Insert(ctx, consumer)
 	if err != nil {
 		logx.Errorf("insert consumer failed: %v", err)
+		s.enhancedLogger.Error(ctx, "Insert consumer failed", err, "consumer_id", consumerID, "topic_id", req.TopicId)
 		return nil, fmt.Errorf("register consumer failed: %w", err)
 	}
 
-	logx.Infof("consumer registered successfully: %s (%s) for topic %s", consumer.Name, consumerID, req.TopicId)
+	// 记录审计日志
+	auditLog := &logger.AuditLog{
+		UserID:     "system", // 可以从上下文中获取实际用户ID
+		Action:     "register_consumer",
+		Resource:   "consumer",
+		ResourceID: consumerID,
+		Result:     "success",
+		Changes: map[string]interface{}{
+			"consumer_id":   consumerID,
+			"topic_id":      req.TopicId,
+			"consumer_name": req.Name,
+			"callback_url":  req.CallbackUrl,
+			"timeout":       req.Timeout,
+		},
+	}
+	s.enhancedLogger.LogAudit(ctx, auditLog)
+
+	// 记录性能日志
+	duration := time.Since(startTime)
+	perfLog := &logger.PerformanceLog{
+		Operation: "register_consumer",
+		Duration:  duration,
+		Status:    "success",
+		Metadata: map[string]interface{}{
+			"consumer_id": consumerID,
+			"topic_id":    req.TopicId,
+		},
+		Threshold: logger.GetPerformanceThreshold("database"),
+	}
+	s.enhancedLogger.LogPerformance(ctx, perfLog)
+
+	s.enhancedLogger.Info(ctx, "Consumer registered successfully", "consumer_id", consumerID, "consumer_name", consumer.Name, "topic_id", req.TopicId)
 
 	// 转换为响应格式
 	return s.convertToConsumerResponse(consumer)

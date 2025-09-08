@@ -19,11 +19,11 @@ type EnhancedLogger struct {
 
 // LoggerConfig 日志配置
 type LoggerConfig struct {
-	EnableStructured  bool   `json:"enable_structured"`
-	EnableStackTrace  bool   `json:"enable_stack_trace"`
-	EnablePerformance bool   `json:"enable_performance"`
-	MinLevel         LogLevel `json:"min_level"`
-	Fields           map[string]interface{} `json:"fields"`
+	EnableStructured  bool                   `json:"enable_structured"`
+	EnableStackTrace  bool                   `json:"enable_stack_trace"`
+	EnablePerformance bool                   `json:"enable_performance"`
+	MinLevel          LogLevel               `json:"min_level"`
+	Fields            map[string]interface{} `json:"fields"`
 }
 
 // PerformanceThreshold 性能阈值配置
@@ -48,30 +48,30 @@ type AuditLog struct {
 
 // MessageFlowLog 消息流转日志
 type MessageFlowLog struct {
-	MessageID   string                 `json:"message_id"`
-	TopicName   string                 `json:"topic_name"`
-	ConsumerID  string                 `json:"consumer_id,omitempty"`
-	Stage       string                 `json:"stage"` // produce/consume/ack/retry
-	Status      string                 `json:"status"` // success/failed/pending
-	Duration    time.Duration          `json:"duration"`
-	RetryCount  int                    `json:"retry_count,omitempty"`
-	ErrorCode   string                 `json:"error_code,omitempty"`
-	ErrorMsg    string                 `json:"error_msg,omitempty"`
-	Metadata    map[string]interface{} `json:"metadata,omitempty"`
-	Timestamp   time.Time              `json:"timestamp"`
+	MessageID  string                 `json:"message_id"`
+	TopicName  string                 `json:"topic_name"`
+	ConsumerID string                 `json:"consumer_id,omitempty"`
+	Stage      string                 `json:"stage"`  // produce/consume/ack/retry
+	Status     string                 `json:"status"` // success/failed/pending
+	Duration   time.Duration          `json:"duration"`
+	RetryCount int                    `json:"retry_count,omitempty"`
+	ErrorCode  string                 `json:"error_code,omitempty"`
+	ErrorMsg   string                 `json:"error_msg,omitempty"`
+	Metadata   map[string]interface{} `json:"metadata,omitempty"`
+	Timestamp  time.Time              `json:"timestamp"`
 }
 
 // PerformanceLog 性能日志
 type PerformanceLog struct {
-	Operation  string                 `json:"operation"`
-	Component  string                 `json:"component"`
-	Duration   time.Duration          `json:"duration"`
-	Status     string                 `json:"status"`
-	CPU        float64                `json:"cpu_usage,omitempty"`
-	Memory     int64                  `json:"memory_usage,omitempty"`
-	Metadata   map[string]interface{} `json:"metadata,omitempty"`
-	Threshold  PerformanceThreshold   `json:"threshold"`
-	Timestamp  time.Time              `json:"timestamp"`
+	Operation string                 `json:"operation"`
+	Component string                 `json:"component"`
+	Duration  time.Duration          `json:"duration"`
+	Status    string                 `json:"status"`
+	CPU       float64                `json:"cpu_usage,omitempty"`
+	Memory    int64                  `json:"memory_usage,omitempty"`
+	Metadata  map[string]interface{} `json:"metadata,omitempty"`
+	Threshold PerformanceThreshold   `json:"threshold"`
+	Timestamp time.Time              `json:"timestamp"`
 }
 
 // NewEnhancedLogger 创建增强的日志记录器
@@ -84,8 +84,8 @@ func NewEnhancedLogger(component string, config ...LoggerConfig) *EnhancedLogger
 			EnableStructured:  true,
 			EnableStackTrace:  false,
 			EnablePerformance: true,
-			MinLevel:         InfoLevel,
-			Fields:           make(map[string]interface{}),
+			MinLevel:          InfoLevel,
+			Fields:            make(map[string]interface{}),
 		}
 	}
 
@@ -177,22 +177,22 @@ func (l *EnhancedLogger) Fatal(ctx context.Context, msg string, err error, args 
 // LogAudit 记录审计日志
 func (l *EnhancedLogger) LogAudit(ctx context.Context, auditLog *AuditLog) {
 	auditLog.Timestamp = time.Now()
-	
+
 	entry := &LogEntry{
 		Timestamp: time.Now().Format(time.RFC3339Nano),
 		Level:     LogLevelInfo,
 		Component: l.component,
 		Message:   fmt.Sprintf("Audit: %s %s %s", auditLog.Action, auditLog.Resource, auditLog.Result),
 		Data: map[string]interface{}{
-			"audit_type": "operation",
-			"user_id":    auditLog.UserID,
-			"action":     auditLog.Action,
-			"resource":   auditLog.Resource,
+			"audit_type":  "operation",
+			"user_id":     auditLog.UserID,
+			"action":      auditLog.Action,
+			"resource":    auditLog.Resource,
 			"resource_id": auditLog.ResourceID,
-			"result":     auditLog.Result,
-			"changes":    auditLog.Changes,
-			"client_ip":  auditLog.ClientIP,
-			"user_agent": auditLog.UserAgent,
+			"result":      auditLog.Result,
+			"changes":     auditLog.Changes,
+			"client_ip":   auditLog.ClientIP,
+			"user_agent":  auditLog.UserAgent,
 		},
 	}
 
@@ -202,7 +202,7 @@ func (l *EnhancedLogger) LogAudit(ctx context.Context, auditLog *AuditLog) {
 // LogMessageFlow 记录消息流转日志
 func (l *EnhancedLogger) LogMessageFlow(ctx context.Context, flowLog *MessageFlowLog) {
 	flowLog.Timestamp = time.Now()
-	
+
 	level := LogLevelInfo
 	if flowLog.Status == "failed" {
 		level = LogLevelError
@@ -307,6 +307,43 @@ func (l *EnhancedLogger) LogSlowOperation(ctx context.Context, operation string,
 	}
 
 	l.LogPerformance(ctx, perfLog)
+}
+
+// LogAPICall 记录API调用日志
+func (l *EnhancedLogger) LogAPICall(ctx context.Context, method, path string, statusCode int, duration time.Duration, userID string) {
+	data := map[string]interface{}{
+		"method":      method,
+		"path":        path,
+		"status_code": statusCode,
+		"duration_ms": duration.Milliseconds(),
+	}
+
+	level := LogLevelInfo
+	if statusCode >= 400 {
+		level = LogLevelWarn
+	}
+	if statusCode >= 500 {
+		level = LogLevelError
+	}
+
+	message := fmt.Sprintf("API %s %s - %d", method, path, statusCode)
+
+	entry := &LogEntry{
+		Timestamp: time.Now().Format(time.RFC3339Nano),
+		Level:     level,
+		Component: l.component,
+		Message:   message,
+		UserID:    userID,
+		Data:      data,
+	}
+
+	if ctx != nil {
+		if traceID := extractTraceID(ctx); traceID != "" {
+			entry.TraceID = traceID
+		}
+	}
+
+	l.writeStructuredLog(entry)
 }
 
 // TimedOperation 执行操作并记录耗时
@@ -432,7 +469,7 @@ func (l *EnhancedLogger) writeStructuredLog(entry *LogEntry) {
 
 // writeSimpleLog 写入简单格式日志
 func (l *EnhancedLogger) writeSimpleLog(entry *LogEntry) {
-	msg := fmt.Sprintf("[%s] [%s] [%s] %s", 
+	msg := fmt.Sprintf("[%s] [%s] [%s] %s",
 		entry.Timestamp, entry.Level, entry.Component, entry.Message)
 
 	if entry.TraceID != "" {
@@ -461,18 +498,18 @@ var (
 	ConsumerEnhancedLogger = NewEnhancedLogger("consumer")
 	TopicEnhancedLogger    = NewEnhancedLogger("topic")
 	MessageEnhancedLogger  = NewEnhancedLogger("message")
-	
+
 	// 基础设施日志记录器
-	QueueEnhancedLogger   = NewEnhancedLogger("queue")
-	DBEnhancedLogger      = NewEnhancedLogger("database")
-	CacheEnhancedLogger   = NewEnhancedLogger("cache")
-	
+	QueueEnhancedLogger = NewEnhancedLogger("queue")
+	DBEnhancedLogger    = NewEnhancedLogger("database")
+	CacheEnhancedLogger = NewEnhancedLogger("cache")
+
 	// 系统组件日志记录器
 	MonitorEnhancedLogger = NewEnhancedLogger("monitor")
 	CleanupEnhancedLogger = NewEnhancedLogger("cleanup")
 	RetryEnhancedLogger   = NewEnhancedLogger("retry")
 	AlertEnhancedLogger   = NewEnhancedLogger("alert")
-	
+
 	// API和中间件日志记录器
 	APIEnhancedLogger        = NewEnhancedLogger("api")
 	MiddlewareEnhancedLogger = NewEnhancedLogger("middleware")
@@ -481,12 +518,12 @@ var (
 
 // 默认性能阈值
 var DefaultPerformanceThresholds = map[string]PerformanceThreshold{
-	"database":    {Slow: 100 * time.Millisecond, Warning: 500 * time.Millisecond, Critical: 2 * time.Second},
-	"cache":       {Slow: 10 * time.Millisecond, Warning: 50 * time.Millisecond, Critical: 200 * time.Millisecond},
-	"queue":       {Slow: 50 * time.Millisecond, Warning: 200 * time.Millisecond, Critical: 1 * time.Second},
-	"api":         {Slow: 200 * time.Millisecond, Warning: 1 * time.Second, Critical: 5 * time.Second},
-	"message":     {Slow: 100 * time.Millisecond, Warning: 500 * time.Millisecond, Critical: 2 * time.Second},
-	"default":     {Slow: 500 * time.Millisecond, Warning: 2 * time.Second, Critical: 10 * time.Second},
+	"database": {Slow: 100 * time.Millisecond, Warning: 500 * time.Millisecond, Critical: 2 * time.Second},
+	"cache":    {Slow: 10 * time.Millisecond, Warning: 50 * time.Millisecond, Critical: 200 * time.Millisecond},
+	"queue":    {Slow: 50 * time.Millisecond, Warning: 200 * time.Millisecond, Critical: 1 * time.Second},
+	"api":      {Slow: 200 * time.Millisecond, Warning: 1 * time.Second, Critical: 5 * time.Second},
+	"message":  {Slow: 100 * time.Millisecond, Warning: 500 * time.Millisecond, Critical: 2 * time.Second},
+	"default":  {Slow: 500 * time.Millisecond, Warning: 2 * time.Second, Critical: 10 * time.Second},
 }
 
 // GetPerformanceThreshold 获取性能阈值

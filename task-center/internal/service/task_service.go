@@ -2,6 +2,7 @@ package service
 
 import (
 	"context"
+	"encoding/json"
 	"fmt"
 	"time"
 
@@ -44,7 +45,7 @@ type UpdateTaskRequest struct {
 	CallbackURL    *string           `json:"callback_url,omitempty"`
 	HTTPMethod     *string           `json:"http_method,omitempty"`
 	RequestHeaders map[string]string `json:"request_headers,omitempty"`
-	Payload        []byte            `json:"payload,omitempty"`
+	Payload        *[]byte           `json:"payload,omitempty"`
 	RetryIntervals []string          `json:"retry_intervals,omitempty"`
 	MaxRetries     *int              `json:"max_retries,omitempty"`
 	ExecuteAt      *time.Time        `json:"execute_at,omitempty"`
@@ -105,7 +106,7 @@ func (s *taskServiceImpl) CreateTask(ctx context.Context, req *CreateTaskRequest
 		CallbackURL:    req.CallbackURL,
 		HTTPMethod:     req.HTTPMethod,
 		RequestHeaders: convertHeaders(req.RequestHeaders),
-		Payload:        req.Payload,
+		Payload:        model.NullableJSON{RawMessage: json.RawMessage(req.Payload), Valid: len(req.Payload) > 0},
 		MaxRetries:     req.MaxRetries,
 		CurrentRetry:   0,
 		Status:         model.TaskStatusPending,
@@ -281,7 +282,7 @@ func (s *taskServiceImpl) UpdateTask(ctx context.Context, id string, req *Update
 		updated = true
 	}
 	if req.Payload != nil {
-		task.Payload = req.Payload
+		task.Payload = model.NullableJSON{RawMessage: json.RawMessage(*req.Payload), Valid: len(*req.Payload) > 0}
 		updated = true
 	}
 	if req.RetryIntervals != nil {

@@ -209,9 +209,9 @@ func (c *APIClient) ListTasks(businessID string, status model.TaskStatus, page, 
 
 // CancelTask 取消任务
 func (c *APIClient) CancelTask(taskID string) error {
-	url := fmt.Sprintf("%s/api/v1/tasks/%s/cancel", c.baseURL, taskID)
+	url := fmt.Sprintf("%s/api/v1/tasks/%s", c.baseURL, taskID)
 
-	req, err := http.NewRequest("POST", url, nil)
+	req, err := http.NewRequest("DELETE", url, nil)
 	if err != nil {
 		return fmt.Errorf("failed to create request: %w", err)
 	}
