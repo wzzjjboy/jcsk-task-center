@@ -1,0 +1,149 @@
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: callback-task-system-config
+  namespace: callback-task-system
+  labels:
+    app: callback-task-system
+data:
+  callbacktasksystemapi.yaml: |
+    Name: callback-task-system-api
+    Host: 0.0.0.0
+    Port: 8888
+    Mode: prod
+    
+    # 数据库配置
+    Database:
+      Driver: mysql
+      DSN: "callback_user:callback_pass@tcp(mysql-service:3306)/callback_task_system?charset=utf8mb4&parseTime=True&loc=Local"
+      MaxOpenConns: 100
+      MaxIdleConns: 10
+      ConnMaxLifetime: 3600s
+      ConnMaxIdleTime: 600s
+    
+    # Redis配置
+    Redis:
+      Addr: redis-service:6379
+      Password: ""
+      DB: 0
+      PoolSize: 10
+      MinIdleConns: 5
+      DialTimeout: 5s
+      ReadTimeout: 3s
+      WriteTimeout: 3s
+      PoolTimeout: 4s
+      IdleTimeout: 300s
+    
+    # Asynq配置
+    Asynq:
+      RedisAddr: redis-service:6379
+      RedisPassword: ""
+      RedisDB: 1
+      Concurrency: 20
+      Queues:
+        callback: 10
+        retry: 5
+        cleanup: 3
+      RetryDelayFunc: exponential
+      HealthCheckInterval: 30s
+    
+    # 调度器配置
+    Scheduler:
+      RetryInterval: 30
+      CheckInterval: 10
+      MonitorInterval: 60
+      MaxConcurrency: 50
+    
+    # 监控配置
+    Metrics:
+      Enabled: true
+      Path: /metrics
+      UpdateInterval: 30s
+      RetentionPeriod: 24h
+    
+    # 告警配置
+    Alert:
+      Enabled: true
+      Email:
+        SMTPHost: smtp.example.com
+        SMTPPort: 587
+        Username: alert@example.com
+        Password: your-email-password
+        From: alert@example.com
+        To:
+          - admin@example.com
+        Subject: "回调任务系统告警"
+        EnableTLS: true
+        Timeout: 30
+      DingTalk:
+        WebhookURL: https://oapi.dingtalk.com/robot/send?access_token=your-token
+        Secret: your-secret
+        AtMobiles: []
+        AtUserIds: []
+        IsAtAll: false
+        Timeout: 30
+    
+    # 数据清理配置
+    Cleanup:
+      Enabled: true
+      Schedule: "0 2 * * *"  # 每天凌晨2点执行
+      TaskRetentionDays: 30
+      LogRetentionDays: 7
+      MetricRetentionDays: 30
+      BatchSize: 1000
+
+---
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: mysql-config
+  namespace: callback-task-system
+  labels:
+    app: mysql
+data:
+  my.cnf: |
+    [mysqld]
+    default-authentication-plugin=mysql_native_password
+    character-set-server=utf8mb4
+    collation-server=utf8mb4_unicode_ci
+    max_connections=1000
+    max_allowed_packet=64M
+    innodb_buffer_pool_size=512M
+    innodb_log_file_size=128M
+    innodb_flush_log_at_trx_commit=2
+    innodb_flush_method=O_DIRECT
+    slow_query_log=1
+    slow_query_log_file=/var/log/mysql/slow.log
+    long_query_time=2
+    log_queries_not_using_indexes=1
+
+---
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: redis-config
+  namespace: callback-task-system
+  labels:
+    app: redis
+data:
+  redis.conf: |
+    # Redis configuration
+    bind 0.0.0.0
+    port 6379
+    timeout 0
+    tcp-keepalive 300
+    
+    # Memory
+    maxmemory 512mb
+    maxmemory-policy allkeys-lru
+    
+    # Persistence
+    save 900 1
+    save 300 10
+    save 60 10000
+    
+    # Logging
+    loglevel notice
+    
+    # Security
+    # requirepass your-redis-password

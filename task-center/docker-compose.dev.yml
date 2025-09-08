@@ -1,0 +1,169 @@
+version: '3.8'
+
+services:
+  # 开发环境的回调任务系统
+  callback-task-system-dev:
+    build:
+      context: .
+      dockerfile: Dockerfile.dev
+    container_name: callback-task-system-dev
+    restart: unless-stopped
+    ports:
+      - "8888:8888"
+      - "2345:2345"  # Delve 调试端口
+    environment:
+      - TZ=Asia/Shanghai
+      - ENV=development
+      - GO_ENV=development
+    volumes:
+      - .:/app
+      - go_mod_cache:/go/pkg/mod
+    depends_on:
+      mysql-dev:
+        condition: service_healthy
+      redis-dev:
+        condition: service_healthy
+    networks:
+      - callback-task-dev-network
+    command: ["air", "-c", ".air.toml"]  # 使用 air 进行热重载
+
+  # 开发环境 MySQL
+  mysql-dev:
+    image: mysql:8.0
+    container_name: callback-task-mysql-dev
+    restart: unless-stopped
+    ports:
+      - "3307:3306"  # 避免与本地MySQL冲突
+    environment:
+      MYSQL_ROOT_PASSWORD: dev123456
+      MYSQL_DATABASE: callback_task_system_dev
+      MYSQL_USER: dev_user
+      MYSQL_PASSWORD: dev_pass
+      TZ: Asia/Shanghai
+    volumes:
+      - mysql_dev_data:/var/lib/mysql
+      - ./scripts/mysql/init-dev.sql:/docker-entrypoint-initdb.d/init.sql:ro
+    command: --default-authentication-plugin=mysql_native_password
+    networks:
+      - callback-task-dev-network
+    healthcheck:
+      test: ["CMD", "mysqladmin", "ping", "-h", "localhost", "-u", "root", "-pdev123456"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+      start_period: 30s
+
+  # 开发环境 Redis
+  redis-dev:
+    image: redis:7-alpine
+    container_name: callback-task-redis-dev
+    restart: unless-stopped
+    ports:
+      - "6380:6379"  # 避免与本地Redis冲突
+    environment:
+      - TZ=Asia/Shanghai
+    volumes:
+      - redis_dev_data:/data
+    networks:
+      - callback-task-dev-network
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+  # 开发环境 Prometheus
+  prometheus-dev:
+    image: prom/prometheus:latest
+    container_name: callback-task-prometheus-dev
+    restart: unless-stopped
+    ports:
+      - "9091:9090"
+    environment:
+      - TZ=Asia/Shanghai
+    volumes:
+      - prometheus_dev_data:/prometheus
+      - ./scripts/prometheus/prometheus-dev.yml:/etc/prometheus/prometheus.yml:ro
+    command:
+      - '--config.file=/etc/prometheus/prometheus.yml'
+      - '--storage.tsdb.path=/prometheus'
+      - '--web.console.libraries=/etc/prometheus/console_libraries'
+      - '--web.console.templates=/etc/prometheus/consoles'
+      - '--storage.tsdb.retention.time=7d'
+      - '--web.enable-lifecycle'
+    networks:
+      - callback-task-dev-network
+
+  # 开发环境 Grafana
+  grafana-dev:
+    image: grafana/grafana:latest
+    container_name: callback-task-grafana-dev
+    restart: unless-stopped
+    ports:
+      - "3001:3000"
+    environment:
+      - GF_SECURITY_ADMIN_PASSWORD=dev123456
+      - GF_USERS_ALLOW_SIGN_UP=true
+      - GF_INSTALL_PLUGINS=grafana-clock-panel,grafana-simple-json-datasource
+      - TZ=Asia/Shanghai
+    volumes:
+      - grafana_dev_data:/var/lib/grafana
+      - ./scripts/grafana/provisioning-dev:/etc/grafana/provisioning:ro
+    networks:
+      - callback-task-dev-network
+    depends_on:
+      - prometheus-dev
+
+  # 数据库管理工具 phpMyAdmin
+  phpmyadmin:
+    image: phpmyadmin/phpmyadmin:latest
+    container_name: callback-task-phpmyadmin
+    restart: unless-stopped
+    ports:
+      - "8080:80"
+    environment:
+      - PMA_HOST=mysql-dev
+      - PMA_PORT=3306
+      - PMA_USER=root
+      - PMA_PASSWORD=dev123456
+      - TZ=Asia/Shanghai
+    networks:
+      - callback-task-dev-network
+    depends_on:
+      - mysql-dev
+
+  # Redis 管理工具
+  redis-commander:
+    image: rediscommander/redis-commander:latest
+    container_name: callback-task-redis-commander
+    restart: unless-stopped
+    ports:
+      - "8081:8081"
+    environment:
+      - REDIS_HOSTS=local:redis-dev:6379
+      - TZ=Asia/Shanghai
+    networks:
+      - callback-task-dev-network
+    depends_on:
+      - redis-dev
+
+# 开发环境数据卷
+volumes:
+  mysql_dev_data:
+    driver: local
+  redis_dev_data:
+    driver: local
+  prometheus_dev_data:
+    driver: local
+  grafana_dev_data:
+    driver: local
+  go_mod_cache:
+    driver: local
+
+# 开发环境网络
+networks:
+  callback-task-dev-network:
+    driver: bridge
+    ipam:
+      config:
+        - subnet: 172.21.0.0/16

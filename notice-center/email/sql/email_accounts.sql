@@ -1,0 +1,23 @@
+CREATE TABLE `email_accounts` (
+    `id` VARCHAR(64) NOT NULL COMMENT '账号ID',
+    `name` VARCHAR(100) NOT NULL COMMENT '账号名称',
+    `platform` VARCHAR(50) NOT NULL COMMENT '邮件平台: gmail/outlook/qq/163等',
+    `host` VARCHAR(200) NOT NULL COMMENT 'SMTP服务器地址',
+    `port` INT NOT NULL COMMENT 'SMTP端口',
+    `username` VARCHAR(200) NOT NULL COMMENT '用户名',
+    `password` VARCHAR(500) NOT NULL COMMENT '密码(加密存储)',
+    `enable_ssl` BOOLEAN DEFAULT TRUE COMMENT '是否启用SSL',
+    `weight` INT DEFAULT 50 COMMENT '权重 1-100',
+    `max_per_hour` INT DEFAULT 100 COMMENT '每小时最大发送数',
+    `status` VARCHAR(20) DEFAULT 'active' COMMENT '状态: active/disabled/suspended',
+    `suspend_until` TIMESTAMP NULL COMMENT '暂停到什么时候',
+    `suspend_count` INT DEFAULT 0 COMMENT '暂停次数',
+    `config` JSON COMMENT '额外配置信息',
+    `created_at` TIMESTAMP DEFAULT CURRENT_TIMESTAMP COMMENT '创建时间',
+    `updated_at` TIMESTAMP DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP COMMENT '更新时间',
+    PRIMARY KEY (`id`),
+    KEY `idx_platform_status` (`platform`, `status`),
+    KEY `idx_status` (`status`),
+    KEY `idx_weight` (`weight`),
+    UNIQUE KEY `uk_platform_username` (`platform`, `username`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='发件账号表';

@@ -1,0 +1,43 @@
+# 集成测试配置文件
+server:
+  host: localhost
+  port: 8080
+
+database:
+  dsn: "root:root123@tcp(localhost:3306)/callback_task_system_test?charset=utf8mb4&parseTime=True&loc=Local"
+
+redis:
+  host: localhost
+  port: 6379
+  password: ""
+  db: 1  # 使用测试数据库
+
+log:
+  level: debug
+  format: json
+
+task:
+  max_retries: 3
+  retry_interval: 1  # 1秒，测试时使用较短间隔
+  callback_timeout: 10  # 10秒超时
+
+# Asynq配置
+asynq:
+  redis_addr: "localhost:6379"
+  redis_password: ""
+  redis_db: 1
+  concurrency: 10
+  queues:
+    default: 6
+    critical: 3
+    low: 1
+
+# 监控配置
+monitoring:
+  enabled: true
+  metrics_path: "/metrics"
+  
+# 健康检查配置
+health:
+  enabled: true
+  path: "/health"

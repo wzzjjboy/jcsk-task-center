@@ -521,6 +521,471 @@ func (b *BackoffStrategy) CalculateDelay(retryCount int) time.Duration {
 - **并发测试**：测试高并发场景下的系统表现
 - **资源监控**：监控 CPU、内存、数据库连接等资源使用
 
+## 监控指标详细实现
+
+### 1. 核心指标定义
+
+#### 1.1 邮件发送指标
+```go
+// 邮件发送总数 (Counter)
+email_send_total{platform="gmail", account_id="acc_001", status="success|failed"}
+
+// 邮件发送耗时分布 (Histogram)
+email_send_duration_seconds{platform="gmail", account_id="acc_001"}
+
+// 当前待发送任务数 (Gauge)
+email_queue_pending_total{priority="1|2|3|4|5"}
+
+// 邮件发送成功率 (Gauge, 计算得出)
+email_send_success_rate{platform="gmail", account_id="acc_001", time_window="1m|5m|1h|1d"}
+```
+
+#### 1.2 账号管理指标
+```go
+// 账号总数 (Gauge)
+email_accounts_total{platform="gmail", status="active|disabled|suspended"}
+
+// 账号可用率 (Gauge)
+email_accounts_availability_rate{platform="gmail"}
+
+// 账号使用频率 (Counter)
+email_account_usage_total{account_id="acc_001", platform="gmail"}
+
+// 账号每小时发送限制使用率 (Gauge)
+email_account_hourly_limit_usage_rate{account_id="acc_001"}
+```
+
+#### 1.3 API 性能指标
+```go
+// API 请求总数 (Counter)
+http_requests_total{method="POST", endpoint="/api/v1/email/send", status="200|400|500"}
+
+// API 响应时间分布 (Histogram)
+http_request_duration_seconds{method="POST", endpoint="/api/v1/email/send"}
+
+// API 当前并发请求数 (Gauge)
+http_requests_in_flight{endpoint="/api/v1/email/send"}
+
+// API 吞吐量 (Counter, 通过 rate() 函数计算)
+http_requests_per_second{endpoint="/api/v1/email/send"}
+```
+
+#### 1.4 系统资源指标
+```go
+// CPU 使用率 (Gauge)
+system_cpu_usage_percent{service="email-api"}
+
+// 内存使用量 (Gauge)
+system_memory_usage_bytes{service="email-api", type="heap|stack|total"}
+
+// 磁盘使用率 (Gauge)
+system_disk_usage_percent{service="email-api", mount_point="/"}
+
+// 网络 I/O (Counter)
+system_network_bytes_total{service="email-api", direction="in|out"}
+
+// 数据库连接池状态 (Gauge)
+database_connections{service="email-api", state="active|idle|waiting"}
+```
+
+#### 1.5 错误和告警指标
+```go
+// 错误类型分布 (Counter)
+email_errors_total{error_type="smtp_timeout|auth_failed|spam_detected", platform="gmail"}
+
+// 规则引擎执行次数 (Counter)
+rule_engine_executions_total{rule_id="rule_001", action="suspend|ban|alert"}
+
+// 告警触发次数 (Counter)
+alerts_triggered_total{alert_type="success_rate_low|accounts_low|response_time_high", severity="warning|critical"}
+
+// 告警恢复次数 (Counter)
+alerts_resolved_total{alert_type="success_rate_low|accounts_low|response_time_high"}
+```
+
+### 2. 指标计算算法
+
+#### 2.1 滑动窗口成功率计算
+```go
+type SlidingWindowCounter struct {
+    windows    map[time.Duration]*WindowData
+    mutex      sync.RWMutex
+}
+
+type WindowData struct {
+    buckets    []BucketData
+    bucketSize time.Duration
+    windowSize time.Duration
+    currentIdx int
+}
+
+type BucketData struct {
+    timestamp    time.Time
+    successCount int64
+    totalCount   int64
+}
+
+func (swc *SlidingWindowCounter) CalculateSuccessRate(window time.Duration) float64 {
+    swc.mutex.RLock()
+    defer swc.mutex.RUnlock()
+    
+    windowData, exists := swc.windows[window]
+    if !exists {
+        return 0.0
+    }
+    
+    now := time.Now()
+    var totalSuccess, totalCount int64
+    
+    for _, bucket := range windowData.buckets {
+        if now.Sub(bucket.timestamp) <= window {
+            totalSuccess += bucket.successCount
+            totalCount += bucket.totalCount
+        }
+    }
+    
+    if totalCount == 0 {
+        return 0.0
+    }
+    
+    return float64(totalSuccess) / float64(totalCount) * 100
+}
+```
+
+#### 2.2 分位数响应时间计算
+```go
+type QuantileCalculator struct {
+    samples []float64
+    mutex   sync.RWMutex
+    maxSize int
+}
+
+func (qc *QuantileCalculator) AddSample(value float64) {
+    qc.mutex.Lock()
+    defer qc.mutex.Unlock()
+    
+    qc.samples = append(qc.samples, value)
+    
+    // 保持样本数量在限制内
+    if len(qc.samples) > qc.maxSize {
+        // 移除最旧的样本
+        qc.samples = qc.samples[1:]
+    }
+}
+
+func (qc *QuantileCalculator) GetQuantile(q float64) float64 {
+    qc.mutex.RLock()
+    defer qc.mutex.RUnlock()
+    
+    if len(qc.samples) == 0 {
+        return 0
+    }
+    
+    // 复制并排序样本
+    sorted := make([]float64, len(qc.samples))
+    copy(sorted, qc.samples)
+    sort.Float64s(sorted)
+    
+    // 计算分位数位置
+    pos := q * float64(len(sorted)-1)
+    lower := int(pos)
+    upper := lower + 1
+    
+    if upper >= len(sorted) {
+        return sorted[len(sorted)-1]
+    }
+    
+    // 线性插值
+    weight := pos - float64(lower)
+    return sorted[lower]*(1-weight) + sorted[upper]*weight
+}
+```
+
+#### 2.3 指数移动平均计算
+```go
+type ExponentialMovingAverage struct {
+    alpha float64  // 平滑因子 (0 < alpha < 1)
+    value float64  // 当前 EMA 值
+    initialized bool
+    mutex sync.RWMutex
+}
+
+func NewEMA(alpha float64) *ExponentialMovingAverage {
+    return &ExponentialMovingAverage{
+        alpha: alpha,
+    }
+}
+
+func (ema *ExponentialMovingAverage) Update(newValue float64) {
+    ema.mutex.Lock()
+    defer ema.mutex.Unlock()
+    
+    if !ema.initialized {
+        ema.value = newValue
+        ema.initialized = true
+        return
+    }
+    
+    // EMA = α * 新值 + (1 - α) * 旧EMA值
+    ema.value = ema.alpha*newValue + (1-ema.alpha)*ema.value
+}
+
+func (ema *ExponentialMovingAverage) Value() float64 {
+    ema.mutex.RLock()
+    defer ema.mutex.RUnlock()
+    return ema.value
+}
+```
+
+### 3. 指标收集器实现
+
+#### 3.1 邮件发送指标收集器
+```go
+type EmailMetricsCollector struct {
+    // Prometheus 指标定义
+    sendTotal        *prometheus.CounterVec
+    sendDuration     *prometheus.HistogramVec
+    queuePending     *prometheus.GaugeVec
+    successRate      *prometheus.GaugeVec
+    
+    // 内部计算器
+    successRateCalc  map[string]*SlidingWindowCounter
+    durationCalc     map[string]*QuantileCalculator
+    
+    mutex sync.RWMutex
+}
+
+func NewEmailMetricsCollector() *EmailMetricsCollector {
+    return &EmailMetricsCollector{
+        sendTotal: prometheus.NewCounterVec(
+            prometheus.CounterOpts{
+                Name: "email_send_total",
+                Help: "Total number of email send attempts",
+            },
+            []string{"platform", "account_id", "status"},
+        ),
+        sendDuration: prometheus.NewHistogramVec(
+            prometheus.HistogramOpts{
+                Name: "email_send_duration_seconds",
+                Help: "Email send duration in seconds",
+                Buckets: []float64{0.1, 0.5, 1.0, 2.0, 5.0, 10.0, 30.0},
+            },
+            []string{"platform", "account_id"},
+        ),
+        queuePending: prometheus.NewGaugeVec(
+            prometheus.GaugeOpts{
+                Name: "email_queue_pending_total",
+                Help: "Number of pending email tasks in queue",
+            },
+            []string{"priority"},
+        ),
+        successRate: prometheus.NewGaugeVec(
+            prometheus.GaugeOpts{
+                Name: "email_send_success_rate",
+                Help: "Email send success rate percentage",
+            },
+            []string{"platform", "account_id", "time_window"},
+        ),
+        successRateCalc: make(map[string]*SlidingWindowCounter),
+        durationCalc:    make(map[string]*QuantileCalculator),
+    }
+}
+
+func (emc *EmailMetricsCollector) RecordSendAttempt(platform, accountID, status string, duration time.Duration) {
+    // 更新 Prometheus 指标
+    emc.sendTotal.WithLabelValues(platform, accountID, status).Inc()
+    emc.sendDuration.WithLabelValues(platform, accountID).Observe(duration.Seconds())
+    
+    // 更新内部计算器
+    key := fmt.Sprintf("%s:%s", platform, accountID)
+    
+    emc.mutex.Lock()
+    if _, exists := emc.successRateCalc[key]; !exists {
+        emc.successRateCalc[key] = NewSlidingWindowCounter()
+    }
+    if _, exists := emc.durationCalc[key]; !exists {
+        emc.durationCalc[key] = &QuantileCalculator{maxSize: 1000}
+    }
+    emc.mutex.Unlock()
+    
+    // 记录成功率数据
+    isSuccess := status == "success"
+    emc.successRateCalc[key].RecordAttempt(isSuccess)
+    
+    // 记录响应时间数据
+    emc.durationCalc[key].AddSample(duration.Seconds())
+}
+
+func (emc *EmailMetricsCollector) UpdateSuccessRateMetrics() {
+    emc.mutex.RLock()
+    defer emc.mutex.RUnlock()
+    
+    for key, calculator := range emc.successRateCalc {
+        parts := strings.Split(key, ":")
+        if len(parts) != 2 {
+            continue
+        }
+        platform, accountID := parts[0], parts[1]
+        
+        // 更新不同时间窗口的成功率
+        windows := []time.Duration{
+            1 * time.Minute,
+            5 * time.Minute,
+            1 * time.Hour,
+            24 * time.Hour,
+        }
+        
+        for _, window := range windows {
+            rate := calculator.CalculateSuccessRate(window)
+            windowLabel := formatDuration(window)
+            emc.successRate.WithLabelValues(platform, accountID, windowLabel).Set(rate)
+        }
+    }
+}
+```
+
+#### 3.2 系统资源指标收集器
+```go
+type SystemMetricsCollector struct {
+    cpuUsage     *prometheus.GaugeVec
+    memoryUsage  *prometheus.GaugeVec
+    diskUsage    *prometheus.GaugeVec
+    networkIO    *prometheus.CounterVec
+    dbConnections *prometheus.GaugeVec
+    
+    // 系统信息获取器
+    cpuCollector    CPUCollector
+    memoryCollector MemoryCollector
+    diskCollector   DiskCollector
+    networkCollector NetworkCollector
+    dbCollector     DatabaseCollector
+}
+
+func (smc *SystemMetricsCollector) CollectSystemMetrics(serviceName string) {
+    // CPU 使用率
+    cpuPercent := smc.cpuCollector.GetCPUUsage()
+    smc.cpuUsage.WithLabelValues(serviceName).Set(cpuPercent)
+    
+    // 内存使用情况
+    memStats := smc.memoryCollector.GetMemoryStats()
+    smc.memoryUsage.WithLabelValues(serviceName, "heap").Set(float64(memStats.HeapInuse))
+    smc.memoryUsage.WithLabelValues(serviceName, "stack").Set(float64(memStats.StackInuse))
+    smc.memoryUsage.WithLabelValues(serviceName, "total").Set(float64(memStats.Sys))
+    
+    // 磁盘使用率
+    diskStats := smc.diskCollector.GetDiskUsage("/")
+    diskPercent := float64(diskStats.Used) / float64(diskStats.Total) * 100
+    smc.diskUsage.WithLabelValues(serviceName, "/").Set(diskPercent)
+    
+    // 网络 I/O
+    networkStats := smc.networkCollector.GetNetworkStats()
+    smc.networkIO.WithLabelValues(serviceName, "in").Add(float64(networkStats.BytesRecv))
+    smc.networkIO.WithLabelValues(serviceName, "out").Add(float64(networkStats.BytesSent))
+    
+    // 数据库连接池状态
+    dbStats := smc.dbCollector.GetConnectionStats()
+    smc.dbConnections.WithLabelValues(serviceName, "active").Set(float64(dbStats.OpenConnections))
+    smc.dbConnections.WithLabelValues(serviceName, "idle").Set(float64(dbStats.Idle))
+    smc.dbConnections.WithLabelValues(serviceName, "waiting").Set(float64(dbStats.WaitCount))
+}
+```
+
+### 4. 告警规则配置
+
+#### 4.1 告警规则定义
+```go
+type AlertRule struct {
+    ID          string                 `json:"id"`
+    Name        string                 `json:"name"`
+    Description string                 `json:"description"`
+    Metric      string                 `json:"metric"`      // 监控指标名称
+    Condition   AlertCondition         `json:"condition"`   // 告警条件
+    Threshold   float64                `json:"threshold"`   // 阈值
+    Duration    time.Duration          `json:"duration"`    // 持续时间
+    Severity    AlertSeverity          `json:"severity"`    // 告警级别
+    Labels      map[string]string      `json:"labels"`      // 标签过滤
+    Actions     []AlertAction          `json:"actions"`     // 告警动作
+    Enabled     bool                   `json:"enabled"`     // 是否启用
+    Cooldown    time.Duration          `json:"cooldown"`    // 冷却时间
+}
+
+type AlertCondition string
+const (
+    ConditionGreaterThan    AlertCondition = "gt"
+    ConditionLessThan       AlertCondition = "lt"
+    ConditionEquals         AlertCondition = "eq"
+    ConditionNotEquals      AlertCondition = "ne"
+)
+
+type AlertSeverity string
+const (
+    SeverityInfo     AlertSeverity = "info"
+    SeverityWarning  AlertSeverity = "warning"
+    SeverityCritical AlertSeverity = "critical"
+)
+
+type AlertAction struct {
+    Type   string                 `json:"type"`   // email, sms, webhook, dingtalk
+    Config map[string]interface{} `json:"config"` // 配置参数
+}
+```
+
+#### 4.2 预定义告警规则
+```go
+var DefaultAlertRules = []AlertRule{
+    {
+        ID:          "email_success_rate_low",
+        Name:        "邮件发送成功率过低",
+        Description: "邮件发送成功率低于95%",
+        Metric:      "email_send_success_rate",
+        Condition:   ConditionLessThan,
+        Threshold:   95.0,
+        Duration:    5 * time.Minute,
+        Severity:    SeverityWarning,
+        Labels:      map[string]string{"time_window": "5m"},
+        Actions: []AlertAction{
+            {Type: "email", Config: map[string]interface{}{"to": "admin@example.com"}},
+            {Type: "dingtalk", Config: map[string]interface{}{"webhook": "https://..."}},
+        },
+        Enabled:  true,
+        Cooldown: 30 * time.Minute,
+    },
+    {
+        ID:          "available_accounts_low",
+        Name:        "可用账号数量不足",
+        Description: "可用邮件账号数量少于3个",
+        Metric:      "email_accounts_total",
+        Condition:   ConditionLessThan,
+        Threshold:   3.0,
+        Duration:    1 * time.Minute,
+        Severity:    SeverityCritical,
+        Labels:      map[string]string{"status": "active"},
+        Actions: []AlertAction{
+            {Type: "email", Config: map[string]interface{}{"to": "admin@example.com"}},
+            {Type: "sms", Config: map[string]interface{}{"phone": "+86138****"}},
+        },
+        Enabled:  true,
+        Cooldown: 15 * time.Minute,
+    },
+    {
+        ID:          "api_response_time_high",
+        Name:        "API响应时间过长",
+        Description: "API平均响应时间超过5秒",
+        Metric:      "http_request_duration_seconds",
+        Condition:   ConditionGreaterThan,
+        Threshold:   5.0,
+        Duration:    3 * time.Minute,
+        Severity:    SeverityWarning,
+        Labels:      map[string]string{"endpoint": "/api/v1/email/send"},
+        Actions: []AlertAction{
+            {Type: "webhook", Config: map[string]interface{}{"url": "https://monitoring.example.com/webhook"}},
+        },
+        Enabled:  true,
+        Cooldown: 20 * time.Minute,
+    },
+}
+```
+
 ## 部署和运维
 
 ### 1. 容器化部署

@@ -1,0 +1,74 @@
+Name: EmailService
+Host: 0.0.0.0
+Port: 8080
+
+# 数据库配置
+Database:
+  Host: localhost
+  Port: 3306
+  User: jcsk_user
+  Password: jcsk_pass
+  Database: jcsk_db
+  MaxOpenConns: 100
+  MaxIdleConns: 10
+  MaxLifetime: 3600
+
+# Redis配置
+Redis:
+  Host: localhost
+  Port: 6379
+  Password: ""
+  DB: 0
+
+# 延时任务服务配置
+DelayTask:
+  BaseURL: http://localhost:8090
+  Timeout: 30
+  APIKey: ""
+
+# 消息中心配置
+MessageCenter:
+  BaseURL: http://localhost:8091
+  Timeout: 30
+  APIKey: ""
+  Topic: email_tasks
+  RetryTimes: 3
+
+# 邮件配置
+Email:
+  DefaultTimeout: 30
+  MaxRetries: 3
+  RetryInterval: 60
+  # 默认测试账号配置
+  DefaultAccount:
+    Name: "QQ邮箱测试账号"
+    Platform: "qq"
+    Host: "smtp.qq.com"
+    Port: 587
+    Username: "280238053@qq.com"
+    Password: "migloydikdpabjfj"
+    EnableSSL: true
+    Weight: 100
+    MaxPerHour: 100
+
+# 日志配置
+Log:
+  Level: info
+  Encoding: json
+  OutputPath: stdout
+  MaxSize: 100
+  MaxBackups: 5
+  MaxAge: 30
+
+# Prometheus配置
+Prometheus:
+  Host: localhost
+  Port: 9090
+  Path: /metrics
+
+# Grafana配置
+Grafana:
+  Host: localhost
+  Port: 3000
+  Username: admin
+  Password: admin123

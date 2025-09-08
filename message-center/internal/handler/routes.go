@@ -18,86 +18,95 @@ import (
 
 func RegisterHandlers(server *rest.Server, serverCtx *svc.ServiceContext) {
 	server.AddRoutes(
-		[]rest.Route{
-			{
-				// 获取清理配置
-				Method:  http.MethodGet,
-				Path:    "/cleanup/configs",
-				Handler: admin.GetCleanupConfigsHandler(serverCtx),
-			},
-			{
-				// 更新清理配置
-				Method:  http.MethodPut,
-				Path:    "/cleanup/configs",
-				Handler: admin.UpdateCleanupConfigHandler(serverCtx),
-			},
-			{
-				// 获取清理统计
-				Method:  http.MethodGet,
-				Path:    "/cleanup/stats",
-				Handler: admin.GetCleanupStatsHandler(serverCtx),
-			},
-			{
-				// 手动触发清理
-				Method:  http.MethodPost,
-				Path:    "/cleanup/trigger",
-				Handler: admin.TriggerCleanupHandler(serverCtx),
-			},
-		},
+		rest.WithMiddlewares(
+			[]rest.Middleware{serverCtx.AdminAuthMiddleware, serverCtx.RateLimitMiddleware},
+			[]rest.Route{
+				{
+					// 获取清理配置
+					Method:  http.MethodGet,
+					Path:    "/cleanup/configs",
+					Handler: admin.GetCleanupConfigsHandler(serverCtx),
+				},
+				{
+					// 更新清理配置
+					Method:  http.MethodPut,
+					Path:    "/cleanup/configs",
+					Handler: admin.UpdateCleanupConfigHandler(serverCtx),
+				},
+				{
+					// 获取清理统计
+					Method:  http.MethodGet,
+					Path:    "/cleanup/stats",
+					Handler: admin.GetCleanupStatsHandler(serverCtx),
+				},
+				{
+					// 手动触发清理
+					Method:  http.MethodPost,
+					Path:    "/cleanup/trigger",
+					Handler: admin.TriggerCleanupHandler(serverCtx),
+				},
+			}...,
+		),
 		rest.WithPrefix("/api/v1"),
 	)
 
 	server.AddRoutes(
-		[]rest.Route{
-			{
-				// 注册消费者
-				Method:  http.MethodPost,
-				Path:    "/consumers",
-				Handler: consumer.RegisterConsumerHandler(serverCtx),
-			},
-			{
-				// 获取消费者列表
-				Method:  http.MethodGet,
-				Path:    "/consumers",
-				Handler: consumer.ListConsumersHandler(serverCtx),
-			},
-			{
-				// 更新消费者
-				Method:  http.MethodPut,
-				Path:    "/consumers/:id",
-				Handler: consumer.UpdateConsumerHandler(serverCtx),
-			},
-			{
-				// 获取消费者详情
-				Method:  http.MethodGet,
-				Path:    "/consumers/:id",
-				Handler: consumer.GetConsumerHandler(serverCtx),
-			},
-			{
-				// 注销消费者
-				Method:  http.MethodDelete,
-				Path:    "/consumers/:id",
-				Handler: consumer.UnregisterConsumerHandler(serverCtx),
-			},
-			{
-				// 获取Topic的消费者列表
-				Method:  http.MethodGet,
-				Path:    "/topics/:topic_id/consumers",
-				Handler: consumer.GetTopicConsumersHandler(serverCtx),
-			},
-		},
+		rest.WithMiddlewares(
+			[]rest.Middleware{serverCtx.AuthMiddleware, serverCtx.RateLimitMiddleware},
+			[]rest.Route{
+				{
+					// 注册消费者
+					Method:  http.MethodPost,
+					Path:    "/consumers",
+					Handler: consumer.RegisterConsumerHandler(serverCtx),
+				},
+				{
+					// 获取消费者列表
+					Method:  http.MethodGet,
+					Path:    "/consumers",
+					Handler: consumer.ListConsumersHandler(serverCtx),
+				},
+				{
+					// 更新消费者
+					Method:  http.MethodPut,
+					Path:    "/consumers/:id",
+					Handler: consumer.UpdateConsumerHandler(serverCtx),
+				},
+				{
+					// 获取消费者详情
+					Method:  http.MethodGet,
+					Path:    "/consumers/:id",
+					Handler: consumer.GetConsumerHandler(serverCtx),
+				},
+				{
+					// 注销消费者
+					Method:  http.MethodDelete,
+					Path:    "/consumers/:id",
+					Handler: consumer.UnregisterConsumerHandler(serverCtx),
+				},
+				{
+					// 获取Topic的消费者列表
+					Method:  http.MethodGet,
+					Path:    "/topics/:topic_id/consumers",
+					Handler: consumer.GetTopicConsumersHandler(serverCtx),
+				},
+			}...,
+		),
 		rest.WithPrefix("/api/v1"),
 	)
 
 	server.AddRoutes(
-		[]rest.Route{
-			{
-				// 发布消息
-				Method:  http.MethodPost,
-				Path:    "/messages",
-				Handler: message.PublishMessageHandler(serverCtx),
-			},
-		},
+		rest.WithMiddlewares(
+			[]rest.Middleware{serverCtx.AuthMiddleware, serverCtx.RateLimitMiddleware},
+			[]rest.Route{
+				{
+					// 发布消息
+					Method:  http.MethodPost,
+					Path:    "/messages",
+					Handler: message.PublishMessageHandler(serverCtx),
+				},
+			}...,
+		),
 		rest.WithPrefix("/api/v1"),
 	)
 
@@ -126,38 +135,41 @@ func RegisterHandlers(server *rest.Server, serverCtx *svc.ServiceContext) {
 	)
 
 	server.AddRoutes(
-		[]rest.Route{
-			{
-				// 创建Topic
-				Method:  http.MethodPost,
-				Path:    "/topics",
-				Handler: topic.CreateTopicHandler(serverCtx),
-			},
-			{
-				// 获取Topic列表
-				Method:  http.MethodGet,
-				Path:    "/topics",
-				Handler: topic.ListTopicsHandler(serverCtx),
-			},
-			{
-				// 更新Topic
-				Method:  http.MethodPut,
-				Path:    "/topics/:id",
-				Handler: topic.UpdateTopicHandler(serverCtx),
-			},
-			{
-				// 获取Topic详情
-				Method:  http.MethodGet,
-				Path:    "/topics/:id",
-				Handler: topic.GetTopicHandler(serverCtx),
-			},
-			{
-				// 删除Topic
-				Method:  http.MethodDelete,
-				Path:    "/topics/:id",
-				Handler: topic.DeleteTopicHandler(serverCtx),
-			},
-		},
+		rest.WithMiddlewares(
+			[]rest.Middleware{serverCtx.AuthMiddleware, serverCtx.RateLimitMiddleware},
+			[]rest.Route{
+				{
+					// 创建Topic
+					Method:  http.MethodPost,
+					Path:    "/topics",
+					Handler: topic.CreateTopicHandler(serverCtx),
+				},
+				{
+					// 获取Topic列表
+					Method:  http.MethodGet,
+					Path:    "/topics",
+					Handler: topic.ListTopicsHandler(serverCtx),
+				},
+				{
+					// 更新Topic
+					Method:  http.MethodPut,
+					Path:    "/topics/:id",
+					Handler: topic.UpdateTopicHandler(serverCtx),
+				},
+				{
+					// 获取Topic详情
+					Method:  http.MethodGet,
+					Path:    "/topics/:id",
+					Handler: topic.GetTopicHandler(serverCtx),
+				},
+				{
+					// 删除Topic
+					Method:  http.MethodDelete,
+					Path:    "/topics/:id",
+					Handler: topic.DeleteTopicHandler(serverCtx),
+				},
+			}...,
+		),
 		rest.WithPrefix("/api/v1"),
 	)
 }

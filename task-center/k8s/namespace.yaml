@@ -1,0 +1,7 @@
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: callback-task-system
+  labels:
+    name: callback-task-system
+    app: callback-task-system

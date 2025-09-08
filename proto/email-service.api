@@ -1,0 +1,325 @@
+syntax = "v1"
+
+info (
+	title:   "邮件服务系统API"
+	desc:    "企业级邮件发送服务系统统一API"
+	author:  "邮件服务团队"
+	email:   "email-service@example.com"
+	version: "v1.0.0"
+)
+
+// ==================== 通用结构体定义 ====================
+// 通用响应结构
+type BaseResponse {
+	Code    int         `json:"code"`
+	Message string      `json:"message"`
+	Data    interface{} `json:"data,omitempty"`
+}
+
+// 分页请求
+type PageRequest {
+	Page     int `json:"page,optional,default=1"`
+	PageSize int `json:"page_size,optional,default=10"`
+}
+
+// 分页响应
+type PageResponse {
+	Total    int64       `json:"total"`
+	Page     int         `json:"page"`
+	PageSize int         `json:"page_size"`
+	Items    interface{} `json:"items"`
+}
+
+// ==================== 邮件发送相关结构体 ====================
+// 邮件模板配置
+type TemplateConfig {
+	TemplateId string            `json:"template_id,optional"`
+	Variables  map[string]string `json:"variables,optional"`
+}
+
+// 附件配置
+type AttachmentConfig {
+	FileName    string `json:"file_name"`
+	ContentType string `json:"content_type"`
+	Content     string `json:"content"` // base64编码
+	Size        int64  `json:"size"`
+}
+
+// 邮件发送请求
+type SendEmailRequest {
+	To          []string           `json:"to" validate:"required"`
+	Cc          []string           `json:"cc,optional"`
+	Bcc         []string           `json:"bcc,optional"`
+	Subject     string             `json:"subject" validate:"required"`
+	Content     string             `json:"content" validate:"required"`
+	ContentType string             `json:"content_type,optional,default=html"` // html/text
+	Template    *TemplateConfig    `json:"template,optional"`
+	Attachments []AttachmentConfig `json:"attachments,optional"`
+	Priority    int                `json:"priority,optional,default=3"` // 1-5
+	DelayTime   string             `json:"delay_time,optional"` // RFC3339格式
+	Platform    string             `json:"platform,optional"` // 指定平台
+}
+
+// 邮件发送响应
+type SendEmailResponse {
+	TaskId  string `json:"task_id"`
+	Status  string `json:"status"`
+	Message string `json:"message"`
+}
+
+// 任务状态历史
+type TaskStatusHistory {
+	Status    string `json:"status"`
+	Timestamp string `json:"timestamp"`
+	Message   string `json:"message,optional"`
+}
+
+// 任务详情响应
+type TaskDetailResponse {
+	TaskId       string              `json:"task_id"`
+	Status       string              `json:"status"`
+	CreateTime   string              `json:"create_time"`
+	SendTime     string              `json:"send_time,optional"`
+	Account      string              `json:"account,optional"`
+	Platform     string              `json:"platform,optional"`
+	RetryCount   int                 `json:"retry_count"`
+	ErrorMessage string              `json:"error_message,optional"`
+	History      []TaskStatusHistory `json:"history"`
+}
+
+// 任务列表查询请求
+type TaskListRequest {
+	PageRequest
+	Status    string `json:"status,optional"`
+	Platform  string `json:"platform,optional"`
+	StartTime string `json:"start_time,optional"`
+	EndTime   string `json:"end_time,optional"`
+}
+
+// 任务列表响应
+type TaskListResponse {
+	PageResponse
+}
+
+// ==================== 账号管理相关结构体 ====================
+// 创建账号请求
+type CreateAccountRequest {
+	Name       string            `json:"name" validate:"required"`
+	Platform   string            `json:"platform" validate:"required"`
+	Host       string            `json:"host" validate:"required"`
+	Port       int               `json:"port" validate:"required"`
+	Username   string            `json:"username" validate:"required"`
+	Password   string            `json:"password" validate:"required"`
+	EnableSSL  bool              `json:"enable_ssl,optional,default=true"`
+	Weight     int               `json:"weight,optional,default=50"` // 权重 1-100
+	MaxPerHour int               `json:"max_per_hour,optional,default=100"` // 每小时最大发送数
+	Config     map[string]string `json:"config,optional"`
+}
+
+// 更新账号请求
+type UpdateAccountRequest {
+	Id         string            `json:"id" validate:"required"`
+	Name       string            `json:"name,optional"`
+	Platform   string            `json:"platform,optional"`
+	Host       string            `json:"host,optional"`
+	Port       int               `json:"port,optional"`
+	Username   string            `json:"username,optional"`
+	Password   string            `json:"password,optional"`
+	EnableSSL  bool              `json:"enable_ssl,optional"`
+	Weight     int               `json:"weight,optional"`
+	MaxPerHour int               `json:"max_per_hour,optional"`
+	Config     map[string]string `json:"config,optional"`
+}
+
+// 账号统计信息
+type AccountStats {
+	TotalSent    int     `json:"total_sent"`
+	TotalSuccess int     `json:"total_success"`
+	TotalFailed  int     `json:"total_failed"`
+	SuccessRate  float64 `json:"success_rate"`
+	HourlySent   int     `json:"hourly_sent"`
+	LastSentAt   string  `json:"last_sent_at,optional"`
+}
+
+// 账号信息
+type AccountInfo {
+	Id           string       `json:"id"`
+	Name         string       `json:"name"`
+	Platform     string       `json:"platform"`
+	Host         string       `json:"host"`
+	Port         int          `json:"port"`
+	Username     string       `json:"username"`
+	EnableSSL    bool         `json:"enable_ssl"`
+	Status       string       `json:"status"` // active/disabled/suspended
+	Weight       int          `json:"weight"`
+	MaxPerHour   int          `json:"max_per_hour"`
+	Stats        AccountStats `json:"stats"`
+	LastUsed     string       `json:"last_used,optional"`
+	SuspendUntil string       `json:"suspend_until,optional"`
+	CreatedAt    string       `json:"created_at"`
+	UpdatedAt    string       `json:"updated_at"`
+}
+
+// 账号列表查询请求
+type AccountListRequest {
+	PageRequest
+	Platform string `json:"platform,optional"`
+	Status   string `json:"status,optional"`
+	Keyword  string `json:"keyword,optional"`
+}
+
+// 账号列表响应
+type AccountListResponse {
+	PageResponse
+}
+
+// 账号创建响应
+type CreateAccountResponse {
+	Id      string `json:"id"`
+	Message string `json:"message"`
+}
+
+// 账号连接测试请求
+type TestConnectionRequest {
+	Id string `json:"id" validate:"required"`
+}
+
+// 账号连接测试响应
+type TestConnectionResponse {
+	Success bool   `json:"success"`
+	Message string `json:"message"`
+	Latency int64  `json:"latency,optional"` // 连接延迟(ms)
+}
+
+// 账号状态更新请求
+type UpdateAccountStatusRequest {
+	Id     string `json:"id" validate:"required"`
+	Status string `json:"status" validate:"required"` // active/disabled/suspended
+	Reason string `json:"reason,optional"`
+	Until  string `json:"until,optional"` // 暂停到什么时候
+}
+
+// 账号选择请求
+type SelectAccountRequest {
+	Platform        string   `json:"platform,optional"`
+	RecipientDomain string   `json:"recipient_domain,optional"`
+	ExcludeIds      []string `json:"exclude_ids,optional"`
+}
+
+// 账号选择响应
+type SelectAccountResponse {
+	Account *AccountInfo `json:"account,optional"`
+	Message string       `json:"message"`
+}
+
+// ==================== 延时任务回调相关结构体 ====================
+// 延时任务回调请求
+type CallbackRequest {
+	TaskId    string                 `json:"task_id" validate:"required"`
+	Data      map[string]interface{} `json:"data,optional"`
+	Timestamp string                 `json:"timestamp,optional"`
+	Signature string                 `json:"signature,optional"`
+}
+
+// 延时任务回调响应
+type CallbackResponse {
+	Success bool   `json:"success"`
+	Message string `json:"message"`
+	TaskId  string `json:"task_id"`
+}
+
+// 手动重试请求
+type ManualRetryRequest {
+	TaskId string `json:"task_id" validate:"required"`
+	Force  bool   `json:"force,optional"` // 是否强制重试
+}
+
+// 手动重试响应
+type ManualRetryResponse {
+	Success bool   `json:"success"`
+	Message string `json:"message"`
+	TaskId  string `json:"task_id"`
+}
+
+// ==================== 健康检查 ====================
+type HealthResponse {
+	Status    string `json:"status"`
+	Timestamp string `json:"timestamp"`
+	Version   string `json:"version"`
+}
+
+// ==================== API路由定义 ====================
+@server (
+	group:  email
+	prefix: /api/v1/email
+)
+service EmailService {
+	@doc "发送邮件"
+	@handler SendEmail
+	post /send (SendEmailRequest) returns (SendEmailResponse)
+
+	@doc "查询任务详情"
+	@handler GetTaskDetail
+	get /task/:task_id returns (TaskDetailResponse)
+
+	@doc "查询任务列表"
+	@handler GetTaskList
+	post /task/list (TaskListRequest) returns (TaskListResponse)
+
+	@doc "延时任务回调"
+	@handler TaskCallback
+	post /callback (CallbackRequest) returns (CallbackResponse)
+
+	@doc "手动重试任务"
+	@handler ManualRetry
+	post /retry (ManualRetryRequest) returns (ManualRetryResponse)
+}
+
+@server (
+	group:  account
+	prefix: /api/v1/account
+)
+service EmailService {
+	@doc "创建账号"
+	@handler CreateAccount
+	post / (CreateAccountRequest) returns (CreateAccountResponse)
+
+	@doc "获取账号列表"
+	@handler GetAccountList
+	post /list (AccountListRequest) returns (AccountListResponse)
+
+	@doc "获取账号详情"
+	@handler GetAccount
+	get /:id returns (AccountInfo)
+
+	@doc "更新账号"
+	@handler UpdateAccount
+	put /:id (UpdateAccountRequest) returns (BaseResponse)
+
+	@doc "删除账号"
+	@handler DeleteAccount
+	delete /:id returns (BaseResponse)
+
+	@doc "测试账号连接"
+	@handler TestConnection
+	post /test (TestConnectionRequest) returns (TestConnectionResponse)
+
+	@doc "更新账号状态"
+	@handler UpdateAccountStatus
+	post /status (UpdateAccountStatusRequest) returns (BaseResponse)
+
+	@doc "选择可用账号"
+	@handler SelectAccount
+	post /select (SelectAccountRequest) returns (SelectAccountResponse)
+}
+
+@server (
+	group:  health
+	prefix: /api/v1
+)
+service EmailService {
+	@doc "健康检查"
+	@handler HealthCheck
+	get /health returns (HealthResponse)
+}
+

@@ -1,0 +1,17 @@
+server:
+    host: localhost
+    port: 8080
+database:
+    dsn: root:root123@tcp(localhost:3306)/callback_task_system_test?charset=utf8mb4&parseTime=True&loc=Local
+redis:
+    host: localhost
+    port: 6379
+    password: ""
+    db: 1
+log:
+    level: debug
+    format: json
+task:
+    max_retries: 3
+    retry_interval: 1
+    callback_timeout: 10

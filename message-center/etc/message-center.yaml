@@ -1,0 +1,78 @@
+Name: message-center
+Host: 0.0.0.0
+Port: 8888
+
+# 数据库配置 (使用专用的message_center数据库)
+DataSource: root:root123@tcp(localhost:3306)/message_center?charset=utf8mb4&parseTime=true&loc=Local
+
+# 缓存配置
+CacheConf:
+  - Host: localhost:6379
+    Type: node
+
+# 队列驱动配置
+QueueDrivers:
+  RabbitMQ:
+    URL: amqp://guest:guest@localhost:5672/
+    Exchange: message_exchange
+    ExchangeType: direct
+    Durable: true
+  
+  Kafka: # 暂时禁用Kafka配置，但保留结构
+    Brokers: []
+    ConsumerGroup: ""
+    Version: ""
+  
+  Redis:
+    Addr: localhost:6379
+    Password: ""
+    DB: 0
+    PoolSize: 10
+
+# 监控配置
+Monitor:
+  Enabled: true
+  MetricsPath: /metrics
+  AlertRules:
+    - Name: high_error_rate
+      Type: error_rate
+      Threshold: 0.05
+      Duration: 5m
+      Enabled: true
+    - Name: high_latency
+      Type: latency
+      Threshold: 1000
+      Duration: 5m
+      Enabled: true
+    - Name: connection_failure
+      Type: connection_failure
+      Threshold: 0.1
+      Duration: 2m
+      Enabled: true
+
+# 数据清理配置
+Cleanup:
+  Enabled: true
+  Schedule: "0 2 * * *"  # 每天凌晨2点执行
+  BatchSize: 1000
+  MessageRetentionDays: 30
+  MessageLogRetentionDays: 30
+  DelayTaskRetentionDays: 7
+  ProcessStatusRetentionDays: 30
+
+# 延时任务配置
+DelayTasks:
+  Provider: mock  # "http" 或 "mock"
+  HTTP:
+    BaseURL: "http://delay-service.example.com"
+    APIKey: "your-api-key-here"
+    Timeout: "30s"
+    RetryCount: 3
+
+# 重试策略配置
+Retry:
+  max_attempts: 3        # 全局最大重试次数
+  default_intervals: [30, 60, 300, 600]  # 默认重试间隔(秒): 30s, 1m, 5m, 10m
+  exponential_base: 2.0  # 指数退避基数
+  max_interval: 3600     # 最大重试间隔(秒): 1小时
+  jitter_enabled: true   # 启用抖动以避免雷群效应

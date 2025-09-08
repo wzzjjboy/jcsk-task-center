@@ -45,28 +45,11 @@ services:
       timeout: 10s
       retries: 5
 
-  # RabbitMQ 消息队列
-  rabbitmq:
-    image: rabbitmq:3.12-management-alpine
-    container_name: jcsk-rabbitmq
-    restart: unless-stopped
-    environment:
-      RABBITMQ_DEFAULT_USER: jcsk_user
-      RABBITMQ_DEFAULT_PASS: jcsk_pass
-      RABBITMQ_DEFAULT_VHOST: /
-    ports:
-      - "5672:5672"   # AMQP 端口
-      - "15672:15672" # 管理界面端口
-    volumes:
-      - rabbitmq_data:/var/lib/rabbitmq
-      - ./docker/rabbitmq/enabled_plugins:/etc/rabbitmq/enabled_plugins
-    networks:
-      - jcsk-network
-    healthcheck:
-      test: ["CMD", "rabbitmq-diagnostics", "ping"]
-      interval: 30s
-      timeout: 10s
-      retries: 5
+  # 消息中心服务 (外部服务，这里仅作为占位符说明)
+  # message-center:
+  #   # 消息中心服务由独立的服务提供
+  #   # 配置地址: http://localhost:8091
+  #   # 主题: email_tasks
   # Prometheus 监控
   prometheus:
     image: prom/prometheus:latest
@@ -110,8 +93,7 @@ volumes:
     driver: local
   redis_data:
     driver: local
-  rabbitmq_data:
-    driver: local
+
   prometheus_data:
     driver: local
   grafana_data:

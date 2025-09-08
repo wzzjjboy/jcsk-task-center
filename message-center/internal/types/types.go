@@ -57,6 +57,28 @@ type CreateTopicRequest struct {
 	Description    string `json:"description,optional"`
 }
 
+type DeleteConsumerRequest struct {
+	Id string `path:"id"`
+}
+
+type DeleteTopicRequest struct {
+	Id string `path:"id"`
+}
+
+type GetConsumerRequest struct {
+	Id string `path:"id"`
+}
+
+type GetTopicConsumersRequest struct {
+	TopicId  string `path:"topic_id"`
+	Page     int    `json:"page,optional,default=1" validate:"min=1"`
+	PageSize int    `json:"page_size,optional,default=10" validate:"min=1,max=100"`
+}
+
+type GetTopicRequest struct {
+	Id string `path:"id"`
+}
+
 type HealthResponse struct {
 	Status    string            `json:"status"`
 	Timestamp string            `json:"timestamp"`
@@ -135,6 +157,7 @@ type TopicResponse struct {
 }
 
 type UpdateConsumerRequest struct {
+	Id          string            `path:"id"`
 	CallbackUrl string            `json:"callback_url" validate:"required,url"`
 	Headers     map[string]string `json:"headers,optional"`
 	Timeout     int               `json:"timeout" validate:"min=5,max=300"`
@@ -143,8 +166,62 @@ type UpdateConsumerRequest struct {
 }
 
 type UpdateTopicRequest struct {
+	Id             string `path:"id"`
 	MaxRetryCount  int    `json:"max_retry_count" validate:"min=0,max=10"`
 	RetryIntervals []int  `json:"retry_intervals" validate:"required"`
 	Status         string `json:"status" validate:"oneof=active inactive"`
 	Description    string `json:"description,optional"`
+}
+
+// Alert related types
+type AlertRuleRequest struct {
+	Name        string            `json:"name" validate:"required"`
+	Description string            `json:"description"`
+	Level       string            `json:"level" validate:"required,oneof=info warning critical"`
+	Condition   AlertConditionReq `json:"condition" validate:"required"`
+	Enabled     bool              `json:"enabled"`
+}
+
+type AlertConditionReq struct {
+	MetricType string  `json:"metric_type" validate:"required,oneof=error_rate latency connection_failure"`
+	Threshold  float64 `json:"threshold" validate:"min=0"`
+	Duration   string  `json:"duration" validate:"required"`
+	Operator   string  `json:"operator" validate:"required,oneof=gt lt eq"`
+}
+
+type AlertRuleResponse struct {
+	Name        string             `json:"name"`
+	Description string             `json:"description"`
+	Level       string             `json:"level"`
+	Condition   AlertConditionResp `json:"condition"`
+	Enabled     bool               `json:"enabled"`
+}
+
+type AlertConditionResp struct {
+	MetricType string  `json:"metric_type"`
+	Threshold  float64 `json:"threshold"`
+	Duration   string  `json:"duration"`
+	Operator   string  `json:"operator"`
+}
+
+type AlertResponse struct {
+	ID         string                 `json:"id"`
+	Level      string                 `json:"level"`
+	Title      string                 `json:"title"`
+	Message    string                 `json:"message"`
+	TopicName  string                 `json:"topic_name,omitempty"`
+	Metadata   map[string]interface{} `json:"metadata,omitempty"`
+	Timestamp  string                 `json:"timestamp"`
+	Resolved   bool                   `json:"resolved"`
+	ResolvedAt *string                `json:"resolved_at,omitempty"`
+}
+
+type ListAlertRulesResponse struct {
+	Rules []AlertRuleResponse `json:"rules"`
+	Total int                 `json:"total"`
+}
+
+type ListAlertsResponse struct {
+	Alerts []AlertResponse `json:"alerts"`
+	Total  int             `json:"total"`
 }
