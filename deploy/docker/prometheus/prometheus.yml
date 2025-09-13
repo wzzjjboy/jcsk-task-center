@@ -35,12 +35,13 @@ scrape_configs:
     scrape_interval: 30s
     scrape_timeout: 10s
 
-  # Redis 监控（如果启用了 redis_exporter）
-  - job_name: 'redis'
-    static_configs:
-      - targets: ['redis:6379']
-    scrape_interval: 30s
-    scrape_timeout: 10s
+  # Redis 监控（需要 redis_exporter）
+  # 注意：Redis 现在有密码保护，需要配置 redis_exporter 才能监控
+  # - job_name: 'redis-exporter'
+  #   static_configs:
+  #     - targets: ['redis-exporter:9121']
+  #   scrape_interval: 30s
+  #   scrape_timeout: 10s
 
   # RabbitMQ 监控
   - job_name: 'rabbitmq'

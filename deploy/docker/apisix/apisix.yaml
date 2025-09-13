@@ -1,0 +1,112 @@
+# APISIX 路由配置
+routes:
+  # 消息中心 API 路由
+  - id: message-center-api
+    uri: /api/v1/message/*
+    upstream:
+      type: roundrobin
+      nodes:
+        "message-center:8888": 1
+    plugins:
+      prometheus: {}
+      cors:
+        allow_origins: "*"
+        allow_methods: "GET,POST,PUT,DELETE,OPTIONS"
+        allow_headers: "*"
+
+  - id: topic-api
+    uri: /api/v1/topic/*
+    upstream:
+      type: roundrobin
+      nodes:
+        "message-center:8888": 1
+    plugins:
+      prometheus: {}
+      cors:
+        allow_origins: "*"
+        allow_methods: "GET,POST,PUT,DELETE,OPTIONS"
+        allow_headers: "*"
+
+  - id: consumer-api
+    uri: /api/v1/consumer/*
+    upstream:
+      type: roundrobin
+      nodes:
+        "message-center:8888": 1
+    plugins:
+      prometheus: {}
+      cors:
+        allow_origins: "*"
+        allow_methods: "GET,POST,PUT,DELETE,OPTIONS"
+        allow_headers: "*"
+
+  - id: stats-api
+    uri: /api/v1/stats/*
+    upstream:
+      type: roundrobin
+      nodes:
+        "message-center:8888": 1
+    plugins:
+      prometheus: {}
+      cors:
+        allow_origins: "*"
+        allow_methods: "GET,POST,PUT,DELETE,OPTIONS"
+        allow_headers: "*"
+
+  # 任务中心 API 路由
+  - id: task-center-api
+    uri: /api/v1/task/*
+    upstream:
+      type: roundrobin
+      nodes:
+        "task-center:8889": 1
+    plugins:
+      prometheus: {}
+      cors:
+        allow_origins: "*"
+        allow_methods: "GET,POST,PUT,DELETE,OPTIONS"
+        allow_headers: "*"
+
+  - id: callback-api
+    uri: /api/v1/callback/*
+    upstream:
+      type: roundrobin
+      nodes:
+        "task-center:8889": 1
+    plugins:
+      prometheus: {}
+      cors:
+        allow_origins: "*"
+        allow_methods: "GET,POST,PUT,DELETE,OPTIONS"
+        allow_headers: "*"
+
+upstreams:
+  - id: message-center
+    type: roundrobin
+    nodes:
+      "message-center:8888": 1
+    health_check:
+      http_path: "/health"
+      interval: 5
+      timeout: 3
+
+  - id: task-center
+    type: roundrobin
+    nodes:
+      "task-center:8889": 1
+    health_check:
+      http_path: "/health"
+      interval: 5
+      timeout: 3
+
+global_plugins:
+  - name: prometheus
+    config:
+      prefer_name: true
+  - name: cors
+    config:
+      allow_origins: "*"
+      allow_methods: "GET,POST,PUT,DELETE,OPTIONS"
+      allow_headers: "*"
+
+#END

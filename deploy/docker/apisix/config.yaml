@@ -1,0 +1,61 @@
+# APISIX 配置文件
+apisix:
+  node_listen: 9080              # APISIX listening port
+  enable_heartbeat: true
+  enable_admin: true
+  enable_admin_cors: true        # Admin API CORS support
+  enable_debug: false
+  
+  enable_dev_mode: false          # Sets nginx worker_processes to 1 if set to true
+  enable_reuseport: true          # Enable nginx SO_REUSEPORT switch if set to true.
+  enable_ipv6: true
+
+  config_center: etcd             # etcd: use etcd to store the config value
+  allow_admin:                    # http://nginx.org/en/docs/http/ngx_http_access_module.html#allow
+    - 127.0.0.0/24                # We need to restrict ip access rules for security. 127.0.0.0/24 is for test.
+    - 0.0.0.0/0
+
+  port_admin: 9180
+
+  # Default token when use API to call for Admin API.
+  # *NOTE*: Highly recommended to modify this value to protect APISIX's Admin API.
+  # Uncomment it to configure.
+  admin_key:
+    - name: "admin"
+      key: "edd1c9f034335f136f87ad84b625c8f1"
+      role: admin                 # admin: manage all configuration data
+
+  router:
+    http: 'radixtree_uri'         # radixtree_uri: match route by uri(base on radixtree)
+    ssl: 'radixtree_sni'          # radixtree_sni: match route by SNI(base on radixtree)
+
+etcd:
+  host:                           # it's possible to define multiple etcd hosts addresses of the same etcd cluster.
+    - "http://etcd:2379"          # multiple etcd address
+  prefix: "/apisix"               # apisix configurations prefix
+  timeout: 60                     # 60 seconds
+  startup_retry: 5                # retry times during startup
+
+plugin_attr:
+  prometheus:
+    export_addr:
+      ip: "0.0.0.0"
+      port: 9091
+
+nginx_config:                     # config for render the template to genarate nginx.conf
+  error_log: "/dev/stderr"
+  error_log_level: "warn"         # warn,error
+  worker_processes: "1"           # set it same with cpu cores
+  enable_cpu_affinity: false
+  worker_rlimit_nofile: 20480     # the number of files a worker process can open, should be larger than worker_connections
+  worker_connections: 10620
+  worker_shutdown_timeout: 240s   # timeout for a graceful shutdown of worker processes
+
+  http:
+    access_log: "/dev/stdout"
+    keepalive_timeout: 60s         # timeout during which a keep-alive client connection will stay open on the server side.
+    client_header_timeout: 60s     # timeout for reading client request header, then 408 (Request Time-out) error is returned to the client
+    client_body_timeout: 60s       # timeout for reading client request body, then 408 (Request Time-out) error is returned to the client
+    keepalive_requests: 1000       # number of requests a client can make over a single keepalive connection
+    client_max_body_size: 0        # max size of client request body, 0 means unlimited
+    client_body_buffer_size: 8k

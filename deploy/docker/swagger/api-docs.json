@@ -1,0 +1,288 @@
+{
+  "openapi": "3.0.1",
+  "info": {
+    "title": "JCSK API Documentation",
+    "description": "JCSK (Java Cloud Service Kit) 微服务 API 文档",
+    "version": "1.0.0",
+    "contact": {
+      "name": "JCSK Team"
+    }
+  },
+  "servers": [
+    {
+      "url": "http://localhost:9080",
+      "description": "APISIX Gateway"
+    },
+    {
+      "url": "http://localhost:80",
+      "description": "Nginx Gateway"
+    }
+  ],
+  "tags": [
+    {
+      "name": "消息中心",
+      "description": "消息队列管理相关 API"
+    },
+    {
+      "name": "Topic管理",
+      "description": "Topic 管理相关 API"
+    },
+    {
+      "name": "消费者管理",
+      "description": "消费者管理相关 API"
+    },
+    {
+      "name": "任务中心",
+      "description": "延时任务管理相关 API"
+    },
+    {
+      "name": "统计数据",
+      "description": "系统统计数据相关 API"
+    }
+  ],
+  "paths": {
+    "/api/v1/message/send": {
+      "post": {
+        "tags": ["消息中心"],
+        "summary": "发送消息",
+        "description": "向指定 Topic 发送消息",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "topicName": {
+                    "type": "string",
+                    "description": "Topic 名称"
+                  },
+                  "messageKey": {
+                    "type": "string",
+                    "description": "消息键"
+                  },
+                  "messageValue": {
+                    "type": "string",
+                    "description": "消息内容"
+                  },
+                  "headers": {
+                    "type": "object",
+                    "description": "消息头信息"
+                  },
+                  "tags": {
+                    "type": "object",
+                    "description": "消息标签"
+                  }
+                },
+                "required": ["topicName", "messageValue"]
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "消息发送成功",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "code": {
+                      "type": "integer",
+                      "example": 200
+                    },
+                    "message": {
+                      "type": "string",
+                      "example": "消息发送成功"
+                    },
+                    "data": {
+                      "type": "object",
+                      "properties": {
+                        "messageId": {
+                          "type": "string"
+                        }
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/topic": {
+      "get": {
+        "tags": ["Topic管理"],
+        "summary": "获取 Topic 列表",
+        "description": "获取所有 Topic 的列表信息",
+        "responses": {
+          "200": {
+            "description": "获取成功",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "code": {
+                      "type": "integer",
+                      "example": 200
+                    },
+                    "message": {
+                      "type": "string",
+                      "example": "获取成功"
+                    },
+                    "data": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "topicId": {
+                            "type": "string"
+                          },
+                          "topicName": {
+                            "type": "string"
+                          },
+                          "description": {
+                            "type": "string"
+                          },
+                          "status": {
+                            "type": "string",
+                            "enum": ["active", "inactive"]
+                          },
+                          "messageCount": {
+                            "type": "integer"
+                          }
+                        }
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "tags": ["Topic管理"],
+        "summary": "创建 Topic",
+        "description": "创建新的 Topic",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "topicName": {
+                    "type": "string",
+                    "description": "Topic 名称"
+                  },
+                  "description": {
+                    "type": "string",
+                    "description": "Topic 描述"
+                  },
+                  "partitions": {
+                    "type": "integer",
+                    "description": "分区数量",
+                    "default": 1
+                  },
+                  "replicationFactor": {
+                    "type": "integer",
+                    "description": "副本因子",
+                    "default": 1
+                  }
+                },
+                "required": ["topicName"]
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "创建成功"
+          }
+        }
+      }
+    },
+    "/api/v1/task": {
+      "post": {
+        "tags": ["任务中心"],
+        "summary": "创建延时任务",
+        "description": "创建一个延时执行的任务",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "taskType": {
+                    "type": "string",
+                    "description": "任务类型"
+                  },
+                  "title": {
+                    "type": "string",
+                    "description": "任务标题"
+                  },
+                  "description": {
+                    "type": "string",
+                    "description": "任务描述"
+                  },
+                  "executeTime": {
+                    "type": "integer",
+                    "description": "执行时间戳(秒)"
+                  },
+                  "callbackUrl": {
+                    "type": "string",
+                    "description": "回调地址"
+                  },
+                  "callbackData": {
+                    "type": "string",
+                    "description": "回调数据"
+                  },
+                  "priority": {
+                    "type": "integer",
+                    "description": "优先级",
+                    "default": 0
+                  }
+                },
+                "required": ["taskType", "title", "executeTime", "callbackUrl"]
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "任务创建成功",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "code": {
+                      "type": "integer",
+                      "example": 200
+                    },
+                    "message": {
+                      "type": "string",
+                      "example": "任务创建成功"
+                    },
+                    "data": {
+                      "type": "object",
+                      "properties": {
+                        "taskId": {
+                          "type": "string"
+                        }
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    }
+  }
+}

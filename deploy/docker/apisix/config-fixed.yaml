@@ -1,0 +1,65 @@
+# APISIX 修复配置 - 基于2024年最佳实践
+deployment:
+  role: traditional
+  role_traditional:
+    config_provider: etcd
+
+apisix:
+  node_listen: 9080
+  enable_heartbeat: true
+  enable_admin: true
+  enable_admin_cors: true
+  enable_debug: false
+  enable_dev_mode: false
+  enable_reuseport: true
+  enable_ipv6: true
+  config_center: etcd
+  
+  allow_admin:
+    - 127.0.0.0/24
+    - 0.0.0.0/0
+    
+  port_admin: 9180
+  
+  admin_key:
+    - name: "admin"
+      key: "edd1c9f034335f136f87ad84b625c8f1"
+      role: admin
+
+  router:
+    http: 'radixtree_uri'
+    ssl: 'radixtree_sni'
+
+etcd:
+  host:
+    - "http://etcd:2379"
+  prefix: "/apisix"
+  timeout: 30
+  startup_retry: 5
+  resync_delay: 5
+  user: ""
+  password: ""
+  
+plugin_attr:
+  prometheus:
+    export_addr:
+      ip: "0.0.0.0"
+      port: 9091
+
+nginx_config:
+  error_log: "/dev/stderr"
+  error_log_level: "warn"
+  worker_processes: "auto"
+  enable_cpu_affinity: false
+  worker_rlimit_nofile: 20480
+  worker_connections: 10620
+  worker_shutdown_timeout: 240s
+
+  http:
+    access_log: "/dev/stdout"
+    keepalive_timeout: 60s
+    client_header_timeout: 60s
+    client_body_timeout: 60s
+    keepalive_requests: 1000
+    client_max_body_size: 0
+    client_body_buffer_size: 8k
